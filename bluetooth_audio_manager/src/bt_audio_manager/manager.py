@@ -3657,7 +3657,7 @@ class BluetoothAudioManager:
     # the app records one second of each playing speaker's sink monitor.
     # Silence (no sample louder than SILENCE_PEAK_MAX, about -54 dBFS)
     # SILENCE_CHECKS_BEFORE_ACTION times in a row - radio never stays that
-    # quiet for a whole second three times 20 s apart - re-opens that MPD
+    # quiet for a whole second twice 20 s apart - re-opens that MPD
     # stream, at most once per SILENCE_REOPEN_COOLDOWN, and lists the
     # speaker in /api/diagnostics/pulse-bluetooth (``silent_speakers``) until
     # there is sound again.  cc.34/35 counted only |sample| <= 2: a "silent"
@@ -3666,7 +3666,9 @@ class BluetoothAudioManager:
     SILENCE_CHECK_INTERVAL = 20.0  # seconds between checks
     SILENCE_SAMPLE_SECONDS = 1.0  # seconds recorded per speaker and check
     SILENCE_PEAK_MAX = 64  # largest |sample| that still counts as silence (about -54 dBFS)
-    SILENCE_CHECKS_BEFORE_ACTION = 3  # silent checks in a row before acting
+    # 01.12.2026: 2 instead of 3 (about 30 s instead of 46 s of silence
+    # before the re-open); a radio station is never silent that long.
+    SILENCE_CHECKS_BEFORE_ACTION = 2  # silent checks in a row before acting
     SILENCE_REOPEN_COOLDOWN = 600.0  # seconds between two re-opens per speaker
 
     def _silence_state(self) -> dict:

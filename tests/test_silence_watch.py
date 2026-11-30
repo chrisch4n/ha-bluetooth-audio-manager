@@ -34,24 +34,24 @@ class SilenceWatchTest(unittest.IsolatedAsyncioTestCase):
             out.append(await m.check_silence())
         return out
 
-    async def test_three_silent_checks_reopen_the_stream_once(self):
+    async def test_two_silent_checks_reopen_the_stream_once(self):
         m, mpd, p = build([0, 0, 0, 0, 0])
         with p:
             results = await self.run_checks(m, 5)
-        self.assertEqual(results, [[], [], [A], [], []])
+        self.assertEqual(results, [[], [A], [], [], []])
         mpd.restart_playback.assert_awaited_once()
         self.assertEqual([s["address"] for s in m.silent_speakers()], [A])
 
     async def test_faint_noise_counts_as_silence(self):
         # a "silent" MP3 decodes to faint noise (test on 25.11.2026)
-        m, mpd, p = build([12, 30, 64])
+        m, mpd, p = build([30, 64])
         with p:
-            results = await self.run_checks(m, 3)
+            results = await self.run_checks(m, 2)
         self.assertEqual(results[-1], [A])
         self.assertEqual(m.silence_watch_status()["last_peak"], {A: 64})
 
     async def test_music_resets_the_count(self):
-        m, mpd, p = build([0, 0, 1200, 0, 0])
+        m, mpd, p = build([0, 1200, 0, 1200, 0])
         with p:
             await self.run_checks(m, 5)
         mpd.restart_playback.assert_not_called()
@@ -70,9 +70,9 @@ class SilenceWatchTest(unittest.IsolatedAsyncioTestCase):
         mpd.restart_playback.assert_awaited_once()  # second silence within the cooldown
 
     async def test_unreadable_monitor_gives_no_verdict(self):
-        m, mpd, p = build([0, 0, None, 0])
+        m, mpd, p = build([0, None, 0])
         with p:
-            results = await self.run_checks(m, 4)
+            results = await self.run_checks(m, 3)
         self.assertEqual(results[-1], [A])
 
     async def test_paused_speaker_is_not_sampled(self):
