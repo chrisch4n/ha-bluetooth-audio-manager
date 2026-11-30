@@ -647,14 +647,15 @@ template:
   # PulseAudio ab, wie weit der SBC-Bitpool je Box gesenkt ist (sbc_frames_per_packet: 5-7 = volle
   # Bitrate, 15 = unterste Stufe). Auf der untersten Stufe rauscht der UKW-Sender; ein Bluetooth-
   # Neuverbinden behebt das (Automation "Radiostream Bitrate unten: BT-Reconnect").
-  # Alle 5 Minuten; am 21.11.2026 gemessen: die Abfrage stoert laufende Streams nicht (Gap-Monitor).
+  # Seit 01.12.2026 jede Minute (vorher alle 5); am 21.11.2026 gemessen: die Abfrage stoert laufende
+  # Streams nicht (Gap-Monitor).
   # an = Box haengt auf der untersten Stufe; aus = volle Bitrate oder Box nicht verbunden.
   # Attribut stumm (25.11.2026 Claude, auf Wunsch des Nutzers, Add-on ab cc.36): true, solange das
   # Add-on die Box in silent_speakers fuehrt (spielt laut MPD, aber nur Stille, Stream schon einmal neu
   # geoeffnet). binary_sensor.radiostream_<p>_spielt_nicht wertet es aus -> Bug-Watch "spielt nicht".
   - triggers:
       - trigger: time_pattern
-        minutes: "/5"
+        minutes: "/1"
       - trigger: homeassistant
         event: start
       - trigger: event

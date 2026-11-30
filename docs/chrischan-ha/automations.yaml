@@ -1024,7 +1024,9 @@
     wenn sensor.radiostream_sticks_ohne_verbindung seit 4 Minuten einen oder mehrere Sticks
     nennt (alle aktiven Boxen dieses Sticks mit eingeschalteter Steckdose ohne Verbindung);
     zurueckgesetzt wird nur der genannte Stick, bei mehreren alle. 25.11.2026 (Claude, auf Wunsch
-    des Nutzers): Die beiden Steckdosen-Skripte sind zusammengelegt.'
+    des Nutzers): Die beiden Steckdosen-Skripte sind zusammengelegt. 01.12.2026 (Claude, auf
+    Wunsch des Nutzers): Stick mit nur einer Box erst nach 8 Min (Steckdosen-Zyklus des Bug-Watch
+    zuerst), ab zwei Boxen weiter nach 4 Min.'
   triggers:
   - trigger: state
     entity_id: sensor.radiostream_sticks_ohne_verbindung
@@ -1034,6 +1036,16 @@
     - unavailable
     for:
       minutes: 4
+    id: mehrere
+  - trigger: state
+    entity_id: sensor.radiostream_sticks_ohne_verbindung
+    not_to:
+    - keine
+    - unknown
+    - unavailable
+    for:
+      minutes: 8
+    id: einzeln
   conditions:
   - condition: state
     entity_id:
@@ -1048,13 +1060,23 @@
       eine Schleife, wenn es nicht am Stick liegt
     value_template: '{{ now() - (state_attr(''script.radiostream_stick_zuruecksetzen'', ''last_triggered'')
       or (now() - timedelta(days=1))) > timedelta(minutes=30) }}'
+  - condition: template
+    note: '01.12.2026 (Claude, auf Wunsch des Nutzers): Haengt am Stick nur eine Box, laesst
+      sich Stick und Box nicht unterscheiden (29.11.2026: 87.5 kam erst nach dem Steckdosen-Zyklus
+      zurueck, der Stick-Reset half nicht). Dann erst nach 8 Min: der Bug-Watch zykliert nach
+      5 Min die Steckdose; waehrend die Steckdose aus ist, meldet der Sensor keinen Stick mehr,
+      die 8 Min beginnen danach neu. Ab zwei Boxen am Stick wie bisher nach 4 Min.'
+    value_template: '{% set st = states(''input_text.radiostream_stick_map'') | from_json(default={})
+      %}{{ trigger.id == ''einzeln'' or (st.values() | select(''in'', trigger.to_state.state)
+      | list | count) >= 2 }}'
   actions:
   - action: script.turn_on
     data:
       variables:
         stufe: auto
         sticks: '{{ trigger.to_state.state }}'
-        ausloeser: automatisch, {{ trigger.to_state.state }} seit 4 Min ohne Verbindung
+        ausloeser: automatisch, {{ trigger.to_state.state }} seit {{ 4 if trigger.id == 'mehrere'
+          else 8 }} Min ohne Verbindung
     target:
       entity_id: script.radiostream_stick_zuruecksetzen
   max_exceeded: silent
