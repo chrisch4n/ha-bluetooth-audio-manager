@@ -236,7 +236,7 @@ aber nicht erzwingen; der Bitpool ist der entsprechende Hebel.
 - `input_boolean.radiostream_power_schaltet_steckdosen` – ob „Aus" auch die
   Steckdose schaltet.
 - `select.radiosender_<p>`, `select.radiostream_preset_1..10` – Template-Selects
-  im Paket `radiostream.yaml` (seit 18.11.2026, vorher `input_select`-Helfer):
+  in `radiostream_auswahl.yaml` (seit 18.11.2026, vorher `input_select`-Helfer):
   Optionen immer aus der Senderliste, Wert in `input_text.letzter_sender_<p>` /
   `letzter_preset_<n>`. Die alten `input_select`-Helfer sind seit 21.11.2026 gelöscht.
 - `input_number.radiostream_<p>_letzte_position` – Stall-Erkennung des Watchdogs.
@@ -341,9 +341,9 @@ Konvention: Ein Skript ruft ein anderes immer mit `script.turn_on` +
 ### REST-Befehle
 
 `rest_command.bt_audio_*` (z. B. `get_devices`, `get_state`, `scan`,
-`set_volume_lock`) stehen seit 18.11.2026 im Paket
-`configuration_yaml/packages/radiostream.yaml` (zusammen mit den Universal-Playern,
-dem Signal-Sensor und der Senderliste; Export in `chrischan-ha/packages/`) und
+`set_volume_lock`) stehen seit 02.12.2026 in
+`configuration_yaml/packages/radiostream/radiostream_rest_commands.yaml` (Paket-Ordner mit fünf
+Dateien, vorher eine `radiostream.yaml`; Export in `chrischan-ha/packages/radiostream/`) und
 sprechen die REST-API des Add-ons an. `bt_audio_scan` wird derzeit von nichts aufgerufen, bleibt aber für den
 Bedarfsfall stehen.
 `bt_audio_adapter_reset` (seit 13.11.2026) setzt Bluetooth-Sticks zurück
@@ -358,8 +358,8 @@ siehe `radiostream_stick_zuruecksetzen`). `bt_audio_put_settings` nimmt
 
 ### Bitrate-Wächter
 
-`binary_sensor.radiostream_<p>_bitrate_unten` (Paket `radiostream.yaml`, seit
-21.11.2026): Trigger-Template, das alle 5 Minuten `GET /api/diagnostics/pulse-bluetooth`
+`binary_sensor.radiostream_<p>_bitrate_unten` (`radiostream_ueberwachung.yaml`, seit
+21.11.2026): Trigger-Template, das seit 01.12.2026 jede Minute (vorher alle 5) `GET /api/diagnostics/pulse-bluetooth`
 abfragt. *An* heißt: Die Box hängt auf der untersten SBC-Stufe (15 Frames pro Paket
 statt 5–7) – der UKW-Sender rauscht. Attribut `sbc_frames_per_packet`. Am 21.11.2026
 mit dem Gap-Monitor geprüft: fünf Abfragen in drei Minuten, auf den gesunden Boxen

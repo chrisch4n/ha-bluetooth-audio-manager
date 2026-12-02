@@ -1,0 +1,79 @@
+# Radiostream: Ueberwachung - BT-Signal (command_line) und Bitrate-Waechter mit Attribut stumm
+# Alle Dateien in configuration_yaml/packages/radiostream/ laedt configuration.yaml ueber
+# homeassistant: packages: !include_dir_named configuration_yaml/packages/ (Unterordner eingeschlossen,
+# Paketname = Dateiname). 18.11.2026 aus media_player.yaml, command_line.yaml, rest_command.yaml und
+# templates/radio.yaml zu radiostream.yaml zusammengefuehrt; 02.12.2026 Claude, auf Wunsch des Nutzers:
+# wieder nach Themen in fuenf Dateien aufgeteilt, Inhalt unveraendert. Recorder-Ausschluesse: recorder.yaml.
+# Werte je Box fuer Dashboard Reparatur, Bug-Watch und Automation "Radiostream Bitrate unten: BT-Reconnect".
+
+command_line:
+  # Bluetooth-Verbindungsqualitaet der Radiostream-Boxen, ohne Scan (stoert die Streams nicht).
+  # Angelegt 18.11.2026 von Claude. Skript: /config/cli/bt_link_quality.py, laeuft in HA Core
+  # (Host-Netzwerk; im Add-on gibt es keine Bluetooth-Sockets). Alle 2 Minuten.
+  # Zustand: Anzahl der Boxen mit Messwert, "Fehler" wenn das Skript scheitert.
+  # Attribute je Box: rssi (dB ausserhalb des "golden range": 0 = gut, negativ = schwaecher),
+  # tx / tx_max (Sendeleistung des Sticks in dBm), adapter (MAC des Sticks); null = nicht verbunden.
+  - sensor:
+      name: "Radiostream BT-Signal"
+      unique_id: radiostream_bt_signal
+      command: >-
+        python3 /config/cli/bt_link_quality.py '{{ states("input_text.radiostream_address_map") }}'
+      scan_interval: 120
+      command_timeout: 15
+      icon: m3o:network-check
+      value_template: >-
+        {% if value_json is mapping and 'error' not in value_json %}{{ value_json.values() | select('mapping') | list | count }}{% else %}Fehler{% endif %}
+      json_attributes:
+        - "87_5"
+        - "97_0"
+        - "105_9"
+        - error
+
+template:
+  # Bitrate-Waechter, angelegt 21.11.2026 von Claude auf Wunsch des Nutzers. Das Add-on leitet aus
+  # PulseAudio ab, wie weit der SBC-Bitpool je Box gesenkt ist (sbc_frames_per_packet: 5-7 = volle
+  # Bitrate, 15 = unterste Stufe). Auf der untersten Stufe rauscht der UKW-Sender; ein Bluetooth-
+  # Neuverbinden behebt das (Automation "Radiostream Bitrate unten: BT-Reconnect").
+  # Seit 01.12.2026 jede Minute (vorher alle 5); am 21.11.2026 gemessen: die Abfrage stoert laufende
+  # Streams nicht (Gap-Monitor).
+  # an = Box haengt auf der untersten Stufe; aus = volle Bitrate oder Box nicht verbunden.
+  # Attribut stumm (25.11.2026 Claude, auf Wunsch des Nutzers, Add-on ab cc.36): true, solange das
+  # Add-on die Box in silent_speakers fuehrt (spielt laut MPD, aber nur Stille, Stream schon einmal neu
+  # geoeffnet). binary_sensor.radiostream_<p>_spielt_nicht wertet es aus -> Bug-Watch "spielt nicht".
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    actions:
+      - action: rest_command.bt_audio_pulse_bluetooth
+        response_variable: pb
+        continue_on_error: true
+      - variables:
+          sinks: "{{ pb.content.sinks if (pb is defined and pb.status == 200 and pb.content is mapping) else [] }}"
+          macs: "{{ states('input_text.radiostream_address_map') | from_json(default={}) }}"
+          stille: "{{ pb.content.silent_speakers if (pb is defined and pb.status == 200 and pb.content is mapping and pb.content.silent_speakers is defined) else [] }}"
+    binary_sensor:
+      - name: "Radiostream 87.5 Bitrate unten"
+        unique_id: radiostream_87_5_bitrate_unten
+        device_class: problem
+        state: "{% set s = sinks | selectattr('sink', 'search', macs.get('87_5', '-') | replace(':', '_')) | list %}{{ s | count > 0 and s[0].at_lowest_step }}"
+        attributes:
+          sbc_frames_per_packet: "{% set s = sinks | selectattr('sink', 'search', macs.get('87_5', '-') | replace(':', '_')) | list %}{{ s[0].sbc_frames_per_packet if s else none }}"
+          stumm: "{{ stille | selectattr('address', 'equalto', macs.get('87_5', '-')) | list | count > 0 }}"
+      - name: "Radiostream 97.0 Bitrate unten"
+        unique_id: radiostream_97_0_bitrate_unten
+        device_class: problem
+        state: "{% set s = sinks | selectattr('sink', 'search', macs.get('97_0', '-') | replace(':', '_')) | list %}{{ s | count > 0 and s[0].at_lowest_step }}"
+        attributes:
+          sbc_frames_per_packet: "{% set s = sinks | selectattr('sink', 'search', macs.get('97_0', '-') | replace(':', '_')) | list %}{{ s[0].sbc_frames_per_packet if s else none }}"
+          stumm: "{{ stille | selectattr('address', 'equalto', macs.get('97_0', '-')) | list | count > 0 }}"
+      - name: "Radiostream 105.9 Bitrate unten"
+        unique_id: radiostream_105_9_bitrate_unten
+        device_class: problem
+        state: "{% set s = sinks | selectattr('sink', 'search', macs.get('105_9', '-') | replace(':', '_')) | list %}{{ s | count > 0 and s[0].at_lowest_step }}"
+        attributes:
+          sbc_frames_per_packet: "{% set s = sinks | selectattr('sink', 'search', macs.get('105_9', '-') | replace(':', '_')) | list %}{{ s[0].sbc_frames_per_packet if s else none }}"
+          stumm: "{{ stille | selectattr('address', 'equalto', macs.get('105_9', '-')) | list | count > 0 }}"

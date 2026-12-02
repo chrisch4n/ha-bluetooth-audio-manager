@@ -6,12 +6,13 @@ radiostream_preset_abspielen:
   description: 'Spielt einen der 10 globalen Radiostream-Presets (input_select.radiostream_preset_1..10)
     auf einem der drei Player-Helfer (radiosender_97_0 / _105_9 / _87_5) ab, indem der Sendername
     per input_select.select_option in den Ziel-Helper geschrieben wird - triggert die konsolidierte
-    automation.radiostream_permanent_97_0_105_9_87_5. Am 21.08.2026 vereinfacht: 3-faches
-    choose durch direktes templated Target ersetzt (ziel_helper wird bereits als vollstaendige
-    entity_id uebergeben). [18.11.2026 Claude, auf Wunsch des Nutzers: Presets und Senderwahl
-    sind jetzt Template-Selects (select.radiostream_preset_N, select.radiosender_<player>,
-    Paket radiostream.yaml); select.select_option. Ein uebergebenes input_select.radiosender_*
-    wird auf select.* umgeschrieben, damit alte Aufrufe weiter funktionieren.]'
+    automation.radiostream_permanent_97_0_105_9_87_5. Am 21.08.2026 vereinfacht: 3-faches choose
+    durch direktes templated Target ersetzt (ziel_helper wird bereits als vollstaendige entity_id
+    uebergeben). [18.11.2026 Claude, auf Wunsch des Nutzers: Presets und Senderwahl sind jetzt
+    Template-Selects (select.radiostream_preset_N, select.radiosender_<player>, Paket radiostream_auswahl.yaml);
+    select.select_option. Ein uebergebenes input_select.radiosender_* wird auf select.* umgeschrieben,
+    damit alte Aufrufe weiter funktionieren. 02.12.2026 Claude, auf Wunsch des Nutzers: Paket-Verweis
+    nach Aufteilung von radiostream.yaml angepasst.]'
   fields:
     preset:
       description: Preset-Nummer 1-10
@@ -1002,13 +1003,15 @@ radiostream_reparieren_light:
 radiostream_aussetzer_diagnose:
   alias: Radiostream Aussetzer-Diagnose
   icon: m3o:monitor-heart
-  description: '21.11.2026 (Claude, auf Wunsch des Nutzers): Misst mit dem Gap-Monitor des
-    Add-ons (rest_command.bt_audio_gap_monitor_start/_status, Paket radiostream.yaml) fuer
-    einige Minuten jede Box und schickt das Ergebnis als Push (tag radiostream_diagnose).
+  description: '21.11.2026 (Claude, auf Wunsch des Nutzers): Misst mit dem Gap-Monitor des Add-ons
+    (rest_command.bt_audio_gap_monitor_start/_status, Paket radiostream_rest_commands.yaml)
+    fuer einige Minuten jede Box und schickt das Ergebnis als Push (tag radiostream_diagnose).
     Stockungen = der Bluetooth-Ausgang kam nicht hinterher (Verbindung, Stick, USB); Stille
-    = der Ton fehlte schon vor Bluetooth (Stream, MPD); gleichzeitig auf mehreren Boxen =
-    gemeinsamer Stick/USB-Weg. Die Streams laufen dabei normal weiter. [21.11.2026 Claude,
-    auf Wunsch des Nutzers: Push nur an das eigene Handy (geraet_4); Boxen aus input_text.radiostream_address_map.]'
+    = der Ton fehlte schon vor Bluetooth (Stream, MPD); gleichzeitig auf mehreren Boxen = gemeinsamer
+    Stick/USB-Weg. Die Streams laufen dabei normal weiter. [21.11.2026 Claude, auf Wunsch des
+    Nutzers: Push nur an das eigene Handy (geraet_4); Boxen aus input_text.radiostream_address_map.
+    02.12.2026 Claude, auf Wunsch des Nutzers: Paket-Verweis nach Aufteilung von radiostream.yaml
+    angepasst.]'
   fields:
     minuten:
       name: Minuten
@@ -1053,13 +1056,13 @@ radiostream_aussetzer_diagnose:
       text: '{% set am = states(''input_text.radiostream_address_map'') | from_json(default={})
         %}{% set c = res.content if (res.status | default(0)) == 200 and res.content is mapping
         else {} %}{% set eps = c.events_per_sink | default({}) %}{% set ns = namespace(t=[])
-        %}{% for p in am.keys() | sort %}{% set l = p | replace(''_'', ''.'') %}{% set e =
-        eps.get(''bluez_sink.'' ~ (am.get(p, '''') | replace('':'', ''_'')) ~ ''.a2dp_sink'')
-        %}{% set ns.t = ns.t + [l ~ '': '' ~ ((e.stall ~ '' Stockungen, '' ~ e.silence ~ ''
-        x Stille'') if e else ''nicht gemessen'')] %}{% endfor %}{% set gemeinsam = c.stall_clusters
-        | default([]) | map(attribute=''sinks'') | map(''count'') | select(''ge'', 2) | list
-        | count %}{{ ns.t | join('' · '') }}{{ ('' · '' ~ gemeinsam ~ '' x auf mehreren Boxen
-        gleichzeitig (Stick/USB)'') if gemeinsam else '''' }}'
+        %}{% for p in am.keys() | sort %}{% set l = p | replace(''_'', ''.'') %}{% set e = eps.get(''bluez_sink.''
+        ~ (am.get(p, '''') | replace('':'', ''_'')) ~ ''.a2dp_sink'') %}{% set ns.t = ns.t +
+        [l ~ '': '' ~ ((e.stall ~ '' Stockungen, '' ~ e.silence ~ '' x Stille'') if e else ''nicht
+        gemessen'')] %}{% endfor %}{% set gemeinsam = c.stall_clusters | default([]) | map(attribute=''sinks'')
+        | map(''count'') | select(''ge'', 2) | list | count %}{{ ns.t | join('' · '') }}{{ (''
+        · '' ~ gemeinsam ~ '' x auf mehreren Boxen gleichzeitig (Stick/USB)'') if gemeinsam
+        else '''' }}'
   - action: notify.mobile_app_geraet_4
     continue_on_error: true
     data:

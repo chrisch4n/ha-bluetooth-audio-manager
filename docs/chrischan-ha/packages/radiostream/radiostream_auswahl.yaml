@@ -1,0 +1,158 @@
+# Radiostream: Senderwahl je Box und die 10 Presets (Template-Selects)
+# Alle Dateien in configuration_yaml/packages/radiostream/ laedt configuration.yaml ueber
+# homeassistant: packages: !include_dir_named configuration_yaml/packages/ (Unterordner eingeschlossen,
+# Paketname = Dateiname). 18.11.2026 aus media_player.yaml, command_line.yaml, rest_command.yaml und
+# templates/radio.yaml zu radiostream.yaml zusammengefuehrt; 02.12.2026 Claude, auf Wunsch des Nutzers:
+# wieder nach Themen in fuenf Dateien aufgeteilt, Inhalt unveraendert. Recorder-Ausschluesse: recorder.yaml.
+# Die Selects teilen sich die Optionsliste ueber den YAML-Anker radiostream_optionen - der gilt nur
+# innerhalb dieser Datei, deshalb bleiben alle 13 Selects hier zusammen.
+
+template:
+  # 18.11.2026 (Claude, auf Wunsch des Nutzers): Senderwahl je Box und die 10 Presets als Template-Selects
+  # (ersetzen die input_select-Helfer radiosender_* / radiostream_preset_*). Die Optionen kommen immer aus
+  # der Senderliste (radiostream_senderliste.yaml), der Wert steht in input_text.letzter_sender_<p> bzw. letzter_preset_<n> und wird
+  # beim Neustart sicher wiederhergestellt - keine gespeicherte Optionsliste mehr, die veralten kann.
+  - select:
+      - name: "Radiosender 97.0"
+        unique_id: radiostream_select_sender_97_0
+        icon: m3o:radio
+        options: &radiostream_optionen "{% set s = states.sensor.radiostream_senderliste %}{{ (s.attributes.keys() | reject('in', ['friendly_name', 'icon']) | list) if s else [] }}"
+        state: "{{ states('input_text.letzter_sender_97_0') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_sender_97_0
+            data:
+              value: "{{ option }}"
+      - name: "Radiosender 105.9"
+        unique_id: radiostream_select_sender_105_9
+        icon: m3o:radio
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_sender_105_9') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_sender_105_9
+            data:
+              value: "{{ option }}"
+      - name: "Radiosender 87.5"
+        unique_id: radiostream_select_sender_87_5
+        icon: m3o:radio
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_sender_87_5') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_sender_87_5
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 1"
+        unique_id: radiostream_select_preset_1
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_1') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_1
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 2"
+        unique_id: radiostream_select_preset_2
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_2') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_2
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 3"
+        unique_id: radiostream_select_preset_3
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_3') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_3
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 4"
+        unique_id: radiostream_select_preset_4
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_4') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_4
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 5"
+        unique_id: radiostream_select_preset_5
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_5') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_5
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 6"
+        unique_id: radiostream_select_preset_6
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_6') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_6
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 7"
+        unique_id: radiostream_select_preset_7
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_7') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_7
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 8"
+        unique_id: radiostream_select_preset_8
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_8') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_8
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 9"
+        unique_id: radiostream_select_preset_9
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_9') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_9
+            data:
+              value: "{{ option }}"
+      - name: "Radiostream Preset 10"
+        unique_id: radiostream_select_preset_10
+        icon: m3o:circle
+        options: *radiostream_optionen
+        state: "{{ states('input_text.letzter_preset_10') }}"
+        select_option:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.letzter_preset_10
+            data:
+              value: "{{ option }}"
