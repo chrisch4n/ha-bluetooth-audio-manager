@@ -2,6 +2,9 @@
 
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
+## 2.1.0-cc.38 – 10.12.2026
+- Stille-Wächter misst alle 15 s statt alle 20 s: Ein stummer Stream wird etwa 25 % früher neu geöffnet. Anlass: Stille-Aussetzer dauerten bisher jeweils etwa 47 s.
+
 ## 2.1.0-cc.37 – 01.12.2026
 - Stille-Wächter greift schneller: Zwei stille Messungen in Folge (etwa 30 s) statt drei (etwa 46 s) öffnen den MPD-Stream neu. Anlass: 97.0 war am 30.11. etwa 70 s stumm.
 

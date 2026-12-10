@@ -159,10 +159,10 @@
 >   stations that the restart paused play again right after (one speaker
 >   every 3 s); tested 25 Nov 2026: reconnected after 2 s, before cc.34
 >   the stations waited 19–25 s for Home Assistant.
-> - **Silence watch** — every 20 s the app records one second of each
+> - **Silence watch** — every 15 s (20 s before cc.38) the app records one second of each
 >   playing speaker's PulseAudio monitor. Two silent samples in a row (no
 >   sample above about −54 dBFS; radio is never that quiet for a whole second
->   twice 20 s apart; three before cc.37) re-open that MPD stream (at most once per 10
+>   twice 15 s apart; three before cc.37) re-open that MPD stream (at most once per 10
 >   minutes), and the speaker is listed in `silent_speakers` of
 >   `GET /api/diagnostics/pulse-bluetooth` until there is sound again;
 >   `silence_watch` there shows the threshold and the last peak per speaker

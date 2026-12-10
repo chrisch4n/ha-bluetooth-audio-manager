@@ -1008,7 +1008,7 @@ paths:
                     type: array
                     description: >
                       Speakers whose MPD is playing but whose sink renders silence
-                      (silence watch: one second sampled every 20 s, no sample above
+                      (silence watch: one second sampled every 15 s, no sample above
                       about -54 dBFS twice in a row; the stream is re-opened
                       once per 10 minutes). Empty when everything is audible.
                     items:
