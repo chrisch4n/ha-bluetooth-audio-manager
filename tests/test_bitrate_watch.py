@@ -136,6 +136,44 @@ class BitrateWatchTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state[A]["uri"], "http://radio/bob")
         m._save_resume_state.assert_called_once()
 
+    async def test_failed_reconnect_resets_the_adapter_at_once(self):
+        """11.12.2026: the stick only worked again after a reset 4 min later."""
+        m, _ = build([sink(SINK_A, True), sink(SINK_B, True)])
+        m.force_reconnect_device = AsyncMock(side_effect=RuntimeError("br-connection-page-timeout"))
+        m._preferred_adapter_path = MagicMock(return_value="/org/bluez/hci1")
+        m._active_adapters = MagicMock(return_value=[
+            ("8A:88:4B:83:57:6D", "/org/bluez/hci1", object()),
+            ("8A:88:4B:E3:71:1F", "/org/bluez/hci2", object()),
+        ])
+        m.reset_adapter = AsyncMock(return_value={"mode": "soft", "powered": True})
+        await m.check_lowest_bitrate()
+        self.clock.now += 6 * 60
+        self.assertEqual(await m.check_lowest_bitrate(), [A])
+        m.reset_adapter.assert_awaited_once_with("soft", "8A:88:4B:83:57:6D")
+        # B is on the same, freshly reset adapter: not disconnected as well
+        m.force_reconnect_device.assert_awaited_once_with(A)
+        self.assertNotIn(B, m._lowest_since)
+
+    async def test_successful_reconnect_does_not_reset(self):
+        m, _ = build([sink(SINK_A, True)])
+        m.reset_adapter = AsyncMock()
+        await m.check_lowest_bitrate()
+        self.clock.now += 6 * 60
+        self.assertEqual(await m.check_lowest_bitrate(), [A])
+        m.reset_adapter.assert_not_awaited()
+
+    async def test_reset_refused_is_only_logged(self):
+        from bt_audio_manager.manager import AdapterResetBusy
+        m, _ = build([sink(SINK_A, True)])
+        m.force_reconnect_device = AsyncMock(return_value=False)
+        m._preferred_adapter_path = MagicMock(return_value="/org/bluez/hci1")
+        m._active_adapters = MagicMock(return_value=[("8A:88:4B:83:57:6D", "/org/bluez/hci1", object())])
+        m.reset_adapter = AsyncMock(side_effect=AdapterResetBusy("last reset 10 s ago"))
+        await m.check_lowest_bitrate()
+        self.clock.now += 6 * 60
+        self.assertEqual(await m.check_lowest_bitrate(), [A])
+        m.reset_adapter.assert_awaited_once()
+
 
 class SettingTest(unittest.TestCase):
 

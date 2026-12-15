@@ -2,6 +2,9 @@
 
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
+## 2.1.0-cc.39 – 15.12.2026
+- Scheitert das Neuverbinden nach 5 Minuten niedrigster Bitrate, setzt das Add-on den Stick dieser Box sofort zurück, statt lange neu zu versuchen. Andere Boxen am selben Stick werden danach nicht zusätzlich getrennt. Anlass: 105.9 war am 11.12. 15 Minuten still, bis die Automation den Stick nach 4 Minuten zurücksetzte.
+
 ## 2.1.0-cc.38 – 10.12.2026
 - Stille-Wächter misst alle 15 s statt alle 20 s: Ein stummer Stream wird etwa 25 % früher neu geöffnet. Anlass: Stille-Aussetzer dauerten bisher jeweils etwa 47 s.
 

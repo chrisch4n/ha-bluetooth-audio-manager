@@ -3807,7 +3807,13 @@ class BluetoothAudioManager:
                 since.pop(addr)
         now = time.monotonic()
         done = []
+        reset_paths: set[str] = set()
         for addr in sorted(low):
+            if reset_paths and self._bitrate_adapter_path(addr) in reset_paths:
+                # Its adapter was just reset and every speaker on it is being
+                # reconnected afresh: count the bitrate from the start again.
+                since.pop(addr, None)
+                continue
             first = since.setdefault(addr, now)
             if now - first < minutes * 60:
                 continue
@@ -3839,8 +3845,48 @@ class BluetoothAudioManager:
             finally:
                 self._bitrate_fix_running.discard(addr)
             logger.info("%s reconnected after the lowest bitrate (reconnected: %s)", addr, ok)
+            if not ok:
+                path = await self._reset_adapter_after_failed_bitrate_reconnect(addr)
+                if path:
+                    reset_paths.add(path)
             done.append(addr)
         return done
+
+    # 11.12.2026: both speakers of one stick sat at the lowest step; their
+    # reconnects failed (page timeout, create-socket) and the stick only
+    # worked again after the stick reset of the HA automation 4 min later -
+    # 105.9 stayed silent for 15 min.  A failed reconnect after the lowest
+    # bitrate now resets that speaker's adapter at once (BlueZ power off/on,
+    # then the speakers on it reconnect one by one).
+
+    def _bitrate_adapter_path(self, address: str) -> str | None:
+        try:
+            return self._preferred_adapter_path(address)
+        except Exception:
+            return None
+
+    async def _reset_adapter_after_failed_bitrate_reconnect(self, address: str) -> str | None:
+        """Soft-reset the adapter of *address*; returns its path when it was reset."""
+        path = self._bitrate_adapter_path(address)
+        try:
+            mac = next((m for m, p, _ in self._active_adapters() if p == path), None)
+        except Exception:
+            mac = None
+        if not path or not mac:
+            return None
+        logger.warning(
+            "Reconnecting %s after the lowest bitrate failed — resetting its adapter %s "
+            "right away", address, path,
+        )
+        try:
+            result = await self.reset_adapter("soft", mac)
+        except (AdapterResetBusy, AdapterNotPresent, ValueError) as e:
+            logger.warning("Adapter reset after the lowest bitrate skipped: %s", _err(e))
+            return None
+        except Exception as e:
+            logger.warning("Adapter reset after the lowest bitrate failed: %s", _err(e))
+            return None
+        return path if result.get("powered") else None
 
     async def _log_transport_properties(self, address: str) -> bool:
         """Enumerate BlueZ objects to find and log MediaTransport1 for a device.

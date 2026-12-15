@@ -116,6 +116,10 @@
 >   playing speaker that has been there this long; the station plays on.
 >   At most once per speaker in 30 minutes, so a link that is simply too
 >   weak does not loop — move the adapter closer (USB extension) instead.
+>   If that reconnect fails, the app resets the speaker's adapter at once
+>   (BlueZ power off/on; speakers on it reconnect one by one) instead of
+>   waiting for the backoff (since cc.39; on 11 Dec 2026 a speaker stayed
+>   silent for 15 minutes until the stick was reset).
 >
 > Optimisations:
 >
