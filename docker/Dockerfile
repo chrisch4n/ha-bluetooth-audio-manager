@@ -1,10 +1,14 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.20
 FROM ${BUILD_FROM}
 
-# Pull bluez and mpd from Alpine edge (newer than base 3.20)
+# Pull bluez and mpd from a newer Alpine release than the 3.20 base. A fixed
+# release, not edge: edge moves, and since December 2026 its ffmpeg needs a
+# libxml2 the base image cannot provide, so the packages no longer install.
+# 3.24 rather than scyto's 3.23: MPD 0.24.20 instead of 0.24.8, with fixes for
+# crashes in the PulseAudio output and the software mixer.
 RUN apk add --no-cache \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
-    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+    --repository=https://dl-cdn.alpinelinux.org/alpine/v3.24/main \
+    --repository=https://dl-cdn.alpinelinux.org/alpine/v3.24/community \
     bluez \
     bluez-btmon \
     bluez-libs \

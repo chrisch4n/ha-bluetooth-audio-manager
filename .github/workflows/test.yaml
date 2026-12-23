@@ -5,6 +5,8 @@ on:
     branches:
       - dev
       - main
+      # This fork: Home Assistant installs the add-on from this branch
+      - chrischan
     paths-ignore:
       - "**.md"
       - "docs/**"
@@ -85,3 +87,28 @@ jobs:
         # into innerHTML, so the escaping in app.js is a security control.
         # Bare node, no toolchain or dependencies required.
         run: node tests/js/test_escaping.js
+
+  addon-build:
+    # This branch has no prebuilt image: the Supervisor builds the folder on
+    # the Home Assistant host. Build it here first, so that a package that
+    # cannot be installed shows up in this job and not in the update.
+    name: Build the add-on folder
+    if: github.ref_name == 'chrischan'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build --build-arg BUILD_VERSION=ci -t addon bluetooth_audio_manager
+
+      - name: Check the programs inside
+        run: |
+          docker run --rm --entrypoint sh addon -ec '
+            mpd --version | head -1
+            pactl --version | head -1
+            parec --version | head -1
+            cd /usr/src && python3 -c "import bt_audio_manager.manager as m; print(\"import ok\", m.__name__)"
+          '
