@@ -52,3 +52,13 @@ PulseAudio handles audio routing on HAOS. When working on sink/source management
 - **Do not clone** these repos. Use `WebFetch` to read specific files (e.g., `https://raw.githubusercontent.com/bluez/bluez/master/doc/device-api.txt`) or `WebSearch` to find relevant issues/discussions.
 - When debugging Bluetooth or audio issues, search the BlueZ and PulseAudio issue trackers for similar reports before assuming a bug is in our code.
 - When implementing new D-Bus interactions, always verify the interface/method/property names against the BlueZ D-Bus API docs.
+
+## Commits in this fork
+
+- **Author:** commit as the repository owner, not as Claude:
+  `git config user.name chrisch4n` and
+  `git config user.email 116765551+chrisch4n@users.noreply.github.com`
+  (set this in every new clone before the first commit). Claude appears only as
+  the `Co-Authored-By:` trailer at the end of the commit message.
+- Do not rewrite existing history on `chrischan` to change old authors: the
+  Home Assistant app is installed from this branch.
