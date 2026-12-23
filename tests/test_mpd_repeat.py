@@ -122,15 +122,19 @@ class RetryAfterErrorTest(unittest.IsolatedAsyncioTestCase):
             await mpd._watch_playback()
         return mpd
 
+    def outage(self, seconds):
+        """One error status per check for that long."""
+        return [self.ERR] * round(seconds / MPDManager.WATCH_INTERVAL)
+
     async def test_outage_is_retried_with_backoff_until_it_plays(self):
         mpd = await self.run_watch(
-            [{"state": "play"}] + [self.ERR] * 5 + [{"state": "play"}]
+            [{"state": "play"}] + self.outage(25) + [{"state": "play"}]
         )
         # t=10 schedule (+5) → t=15 retry 1 → t=20 schedule (+10) → t=30 retry 2
         self.assertEqual(mpd._retry_play.await_count, 2)
 
     async def test_backoff_caps_at_a_minute(self):
-        mpd = await self.run_watch([self.ERR] * 60)  # 5 minutes of outage
+        mpd = await self.run_watch(self.outage(300))
         # retries at ~+5, +10, +20, then every 60 s
         self.assertGreaterEqual(mpd._retry_play.await_count, 5)
         self.assertLessEqual(mpd._retry_play.await_count, 7)

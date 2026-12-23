@@ -159,13 +159,16 @@ class SoftResetTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen, [True, True, True])
         self.assertFalse(m._adapter_resetting)
 
-    async def test_adapter_not_coming_back_does_not_reconnect(self):
+    async def test_adapter_not_coming_back_still_reconnects(self):
+        """23.12.2026: cancel_all() had stopped every attempt, also those for
+        speakers on the other adapter, and nobody started them again."""
         m = make_manager()
         m.adapter.is_powered = AsyncMock(return_value=False)
         m.ADAPTER_RESET_POWER_TIMEOUT = 0
         result = await m.reset_adapter("soft")
         self.assertEqual(result, {"mode": "soft", "powered": False, "adapters": ["/org/bluez/hci1"]})
-        m.reconnect_service.reconnect_all.assert_not_called()
+        m.reconnect_service.reconnect_all.assert_awaited_once_with(
+            stagger=m.ADAPTER_RESET_RECONNECT_STAGGER)
         self.assertFalse(m._adapter_resetting)
 
     async def test_guard_cleared_when_bluez_refuses(self):
@@ -173,6 +176,16 @@ class SoftResetTest(unittest.IsolatedAsyncioTestCase):
         m.adapter.set_powered.side_effect = RuntimeError("org.bluez.Error.Failed")
         with self.assertRaises(RuntimeError):
             await m.reset_adapter("soft")
+        self.assertFalse(m._adapter_resetting)
+        m.reconnect_service.reconnect_all.assert_awaited_once_with(
+            stagger=m.ADAPTER_RESET_RECONNECT_STAGGER)
+
+    async def test_no_reconnect_while_the_app_shuts_down(self):
+        m = make_manager()
+        m.adapter.set_powered.side_effect = asyncio.CancelledError()
+        with self.assertRaises(asyncio.CancelledError):
+            await m.reset_adapter("soft")
+        m.reconnect_service.reconnect_all.assert_not_called()
         self.assertFalse(m._adapter_resetting)
 
     async def test_second_reset_within_a_minute_is_refused(self):

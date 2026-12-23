@@ -860,6 +860,10 @@ class BluetoothAudioManager:
         # reconnects; the guard stays up until the staggered reconnect below
         # owns every speaker (handle_disconnect skips addresses with a task).
         self._adapter_resetting = True
+        # cancel_all() stops every pending attempt, also those for speakers on
+        # another adapter.  Until 23.12.2026 nobody started them again when an
+        # adapter failed to power on or raised an error.
+        reconnecting = False
         try:
             if self.reconnect_service:
                 self.reconnect_service.cancel_all()
@@ -896,13 +900,25 @@ class BluetoothAudioManager:
                 "(%d s apart)", names, self.ADAPTER_RESET_RECONNECT_STAGGER,
             )
             self._broadcast_status("")
+            reconnecting = True
             if self.reconnect_service:
                 await self.reconnect_service.reconnect_all(
                     stagger=self.ADAPTER_RESET_RECONNECT_STAGGER,
                 )
             return {"mode": "soft", "powered": True, "adapters": list(powered)}
+        except asyncio.CancelledError:
+            reconnecting = True  # the app is shutting down
+            raise
         finally:
             self._adapter_resetting = False
+            if not reconnecting and self.reconnect_service:
+                logger.warning(
+                    "The reset of %s did not succeed - trying to reconnect the "
+                    "speakers anyway", names,
+                )
+                await self.reconnect_service.reconnect_all(
+                    stagger=self.ADAPTER_RESET_RECONNECT_STAGGER,
+                )
 
     def _start_usb_reset(self, usb: list[tuple[str, int, int, str]]) -> dict:
         logger.warning(
@@ -2091,11 +2107,8 @@ class BluetoothAudioManager:
             self._broadcast_status(f"Waiting for services on {address}...")
             await device.wait_for_services(timeout=10)
 
-            # Try to subscribe to AVRCP media player signals
-            try:
-                await device.watch_media_player()
-            except Exception as e:
-                logger.debug("AVRCP watch failed for %s: %s", address, e)
+            # Subscribe to AVRCP media player signals (in the background)
+            self._start_avrcp_watch(address, device)
 
             # Activate the selected audio profile and verify sink appeared
             audio_profile = self._get_audio_profile(address)
@@ -2103,6 +2116,7 @@ class BluetoothAudioManager:
                 profile_label = "HFP" if audio_profile == "hfp" else "A2DP"
                 self._broadcast_status(f"Waiting for {profile_label} sink for {address}...")
                 # Set the PA card to the desired profile
+                await self._wait_for_bt_card(address)
                 activated = await self.pulse.activate_bt_card_profile(address, profile=audio_profile)
 
                 # HFP fallback: if PA card doesn't have headset-head-unit,
@@ -3423,18 +3437,18 @@ class BluetoothAudioManager:
                 logger.debug("Skipping auto setup for %s (connect/cycle in progress)", address)
                 return
 
-            # AVRCP watch and HFP disconnect are slow (retries, D-Bus
-            # round-trips) but don't touch idle/MPD state, so run them
-            # outside the lock to avoid blocking disconnect handlers.
+            # Waiting for the audio link and the HFP disconnect are slow
+            # (retries, D-Bus round-trips) but don't touch idle/MPD state, so
+            # run them outside the lock to avoid blocking disconnect handlers.
             try:
                 device = await self._get_or_create_device(address)
-                try:
-                    await device.watch_media_player()
-                except Exception as e:
-                    logger.debug("AVRCP watch on reconnect failed for %s: %s", address, e)
+                self._start_avrcp_watch(address, device)
             except Exception as e:
                 logger.debug("Cannot access reconnected device %s: %s", address, e)
 
+            # Not before the audio link is up: cutting HFP while it is the
+            # only active profile can make a speaker drop the connection.
+            await self._wait_for_a2dp_transport(address)
             if self._should_disconnect_hfp(address):
                 await self._disconnect_hfp(address)
 
@@ -3466,6 +3480,66 @@ class BluetoothAudioManager:
                 await self._finish_a2dp_reconnect(address)
         except Exception as e:
             logger.warning("Post-connect setup failed for %s: %s", address, e)
+
+    # -- AVRCP player search and what it used to hide --------------------------
+    #
+    # Both connect paths used to look for the speaker's AVRCP player before
+    # anything else: three tries, 4 s, in vain for every speaker whose AVRCP is
+    # switched off - 4 of the 17-20 s of silence after a stick crash
+    # (22./23.12.2026).  Now it runs only where AVRCP is switched on, and in
+    # the background.  Those 4 s also happened to cover the time PulseAudio
+    # and BlueZ need for the audio link: PulseAudio holds a new card back for
+    # up to 3 s while it waits for the speaker's other profiles.  Looking for
+    # it once and too early is taken for a BLE-only link and ends in a forced
+    # reconnect, so wait for exactly that - it goes on as soon as it is there
+    # (0.7 s after connecting, in the log).
+
+    AUDIO_LINK_TIMEOUT = 5.0  # seconds
+    AUDIO_LINK_POLL = 0.25
+
+    def _start_avrcp_watch(self, address: str, device) -> None:
+        """Look for the speaker's AVRCP player without holding up the audio.
+
+        Skipped only when AVRCP is switched off for this speaker.  The default
+        is on, also after a re-pairing.
+        """
+        if not self._is_avrcp_enabled(address):
+            logger.debug("AVRCP is off for %s - not looking for a player", address)
+            return
+        self._fire_and_forget(self._watch_avrcp_player(address, device))
+
+    async def _watch_avrcp_player(self, address: str, device) -> None:
+        try:
+            await device.watch_media_player()
+        except Exception as e:
+            logger.debug("AVRCP watch failed for %s: %s", address, e)
+
+    async def _wait_for_audio_link(self, address: str, what: str, present) -> bool:
+        """Poll *present* until it is true or AUDIO_LINK_TIMEOUT has passed."""
+        deadline = asyncio.get_running_loop().time() + self.AUDIO_LINK_TIMEOUT
+        while True:
+            try:
+                if await present(address):
+                    return True
+            except Exception as e:
+                logger.debug("Looking for the %s of %s failed: %s", what, address, _err(e))
+            if asyncio.get_running_loop().time() >= deadline:
+                logger.info(
+                    "No %s for %s after %.0f s", what, address, self.AUDIO_LINK_TIMEOUT,
+                )
+                return False
+            await asyncio.sleep(self.AUDIO_LINK_POLL)
+
+    async def _wait_for_bt_card(self, address: str) -> bool:
+        return await self._wait_for_audio_link(
+            address, "PulseAudio card", self.pulse.has_bt_card,
+        )
+
+    async def _wait_for_a2dp_transport(self, address: str) -> bool:
+        async def present(addr: str) -> bool:
+            return await self._a2dp_transport_format(addr) is not None
+
+        return await self._wait_for_audio_link(address, "A2DP transport", present)
 
     async def _finish_a2dp_reconnect(self, address: str) -> None:
         """Idle mode + MPD for an A2DP device that connected outside connect_device.
@@ -3671,7 +3745,9 @@ class BluetoothAudioManager:
     # 01.12.2026: 2 instead of 3 (about 30 s instead of 46 s of silence
     # before the re-open); a radio station is never silent that long.
     SILENCE_CHECKS_BEFORE_ACTION = 2  # silent checks in a row before acting
-    SILENCE_REOPEN_COOLDOWN = 600.0  # seconds between two re-opens per speaker
+    # 23.12.2026: 120 instead of 600 s; a speaker that is still silent then is
+    # re-opened again (before, only the second check in a row could do it).
+    SILENCE_REOPEN_COOLDOWN = 120.0  # seconds between two re-opens per speaker
 
     def _silence_state(self) -> dict:
         return self.__dict__.setdefault("_silence", {})
@@ -3708,14 +3784,17 @@ class BluetoothAudioManager:
         if not self.pulse:
             return []
         reopened: list[str] = []
-        playing: set[str] = set()
         for address, mpd in list(self._mpd_instances.items()):
             if not mpd.is_running:
+                state.pop(address, None)
                 continue
             try:
-                if (await mpd.get_status()).get("state") != "play":
-                    continue
+                playback = (await mpd.get_status()).get("state")
             except Exception:
+                continue
+            if playback != "play":
+                if playback in ("stop", "pause"):
+                    state.pop(address, None)  # stopped on purpose is not "silent"
                 continue
             sink = await self._sink_or_none(address)
             if not sink:
@@ -3723,7 +3802,6 @@ class BluetoothAudioManager:
             peak = await asyncio.to_thread(monitor_peak, sink, self.SILENCE_SAMPLE_SECONDS)
             if peak is None:
                 continue  # no verdict: keep whatever was counted
-            playing.add(address)
             self._silence_peaks()[address] = peak
             entry = state.get(address)
             if peak > self.SILENCE_PEAK_MAX:
@@ -3739,12 +3817,13 @@ class BluetoothAudioManager:
                 entry = state[address] = {"since": now, "checks": 0}
             entry["checks"] += 1
             entry["sink"] = sink
-            if entry["checks"] != self.SILENCE_CHECKS_BEFORE_ACTION:
+            if entry["checks"] < self.SILENCE_CHECKS_BEFORE_ACTION:
                 continue
-            logger.warning(
-                "%s plays digital silence for about %.0f s while MPD is playing",
-                address, now - entry["since"],
-            )
+            if entry["checks"] == self.SILENCE_CHECKS_BEFORE_ACTION:
+                logger.warning(
+                    "%s plays digital silence for about %.0f s while MPD is playing",
+                    address, now - entry["since"],
+                )
             last = self._silence_reopened().get(address)
             if last is not None and now - last < self.SILENCE_REOPEN_COOLDOWN:
                 continue
@@ -3754,7 +3833,7 @@ class BluetoothAudioManager:
                 reopened.append(address)
                 logger.warning("Re-opened the MPD stream for %s because it was silent", address)
         for address in list(state):
-            if address not in playing and address not in self._mpd_instances:
+            if address not in self._mpd_instances:
                 state.pop(address, None)
         return reopened
 
@@ -5306,6 +5385,16 @@ class BluetoothAudioManager:
 
     async def update_device_settings(self, address: str, settings: dict) -> dict | None:
         """Update per-device settings and react to changes immediately."""
+        # Home Assistant sends the volume lock again at every start.  Applying
+        # an unchanged lock only cost a file write and some 16 log lines, about
+        # half of the log buffer (23.12.2026); the lock itself is checked every
+        # 2 s anyway.
+        if "volume_lock" in settings and self.store.get_device(address) is not None:
+            current = self.store.get_device_settings(address).get("volume_lock", False)
+            if bool(settings["volume_lock"]) == bool(current):
+                settings = {k: v for k, v in settings.items() if k != "volume_lock"}
+                if not settings:
+                    return self.store.get_device(address)
         previous_adapter = self._assigned_adapter_mac(address) if "adapter" in settings else None
         device_info = await self.store.update_device_settings(address, settings)
         if device_info is None:
@@ -5408,7 +5497,11 @@ class BluetoothAudioManager:
                     self.media_player.set_playback_status("Stopped")
                     logger.info("AVRCP disabled for %s — set PlaybackStatus=Stopped", address)
                 else:
-                    # AVRCP just enabled — set Playing if sink is currently running
+                    # AVRCP just enabled — the player search was skipped so far
+                    device = self.managed_devices.get(address)
+                    if device is not None:
+                        self._start_avrcp_watch(address, device)
+                    # Set Playing if sink is currently running
                     if self.pulse:
                         sink_name = await self.pulse.get_sink_for_address(address)
                         if sink_name:

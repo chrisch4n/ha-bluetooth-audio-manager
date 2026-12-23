@@ -70,6 +70,22 @@ class CallersTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(pulse_module, "run_pactl", AsyncMock(return_value=(None, b"", b""))):
             self.assertEqual(await PulseAudioManager()._pactl_sample_specs(), {})
 
+    async def test_bitrate_check_runs_pactl_once(self):
+        """Two identical runs per check were some 5,760 processes a day."""
+        text = (
+            "Sink #3\n\tName: bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink\n"
+            "\tSample Specification: s16le 2ch 44100Hz\n"
+            "\tLatency: 90000 usec, configured 39501 usec\n"
+        )
+        run = AsyncMock(return_value=(0, text.encode(), b""))
+        with patch.object(pulse_module, "run_pactl", run):
+            result = await PulseAudioManager().bt_sink_encoder_estimates()
+        run.assert_awaited_once_with("list", "sinks")
+        self.assertEqual(
+            [(r["rate"], r["configured_latency_ms"], r["sbc_frames_per_packet"]) for r in result],
+            [(44100, 39.5, 5)],
+        )
+
     async def test_set_sink_volume_reports_failure_after_a_timeout(self):
         with patch.object(pulse_module, "run_pactl", AsyncMock(return_value=(None, b"", b""))):
             self.assertFalse(await PulseAudioManager().set_sink_volume("bluez_sink.x.a2dp_sink", 100))

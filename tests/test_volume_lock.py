@@ -234,6 +234,51 @@ class AllDevicesSwitchTest(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class UnchangedLockTest(unittest.IsolatedAsyncioTestCase):
+    """Home Assistant sends the lock again at every start (23.12.2026: that
+    was about half of the app's log buffer)."""
+
+    def build(self, locked):
+        m = BluetoothAudioManager.__new__(BluetoothAudioManager)
+        record = {"address": A, "volume_lock": locked}
+
+        async def update(address, settings):
+            record.update(settings)
+            return record
+
+        m.store = MagicMock()
+        m.store.get_device.side_effect = lambda a: record if a == A else None
+        m.store.get_device_settings.side_effect = lambda a: dict(record)
+        m.store.update_device_settings = AsyncMock(side_effect=update)
+        m._mpd_instances, m._device_connect_time = {}, {A: 1.0}
+        m._apply_volume_lock = AsyncMock()
+        m._broadcast_devices = AsyncMock()
+        return m, record
+
+    async def test_same_value_is_neither_stored_nor_applied(self):
+        m, record = self.build(True)
+        self.assertIs(await m.update_device_settings(A, {"volume_lock": True}), record)
+        m.store.update_device_settings.assert_not_called()
+        m._apply_volume_lock.assert_not_called()
+
+    async def test_switching_on_is_applied(self):
+        m, record = self.build(False)
+        await m.update_device_settings(A, {"volume_lock": True})
+        self.assertTrue(record["volume_lock"])
+        m._apply_volume_lock.assert_awaited_once_with(A)
+
+    async def test_other_settings_in_the_same_request_are_kept(self):
+        m, record = self.build(True)
+        await m.update_device_settings(A, {"volume_lock": True, "audio_profile": "a2dp"})
+        m.store.update_device_settings.assert_awaited_once_with(A, {"audio_profile": "a2dp"})
+        m._apply_volume_lock.assert_not_called()
+
+    async def test_unknown_speaker_is_still_reported(self):
+        m, _ = self.build(True)
+        m.store.update_device_settings = AsyncMock(return_value=None)
+        self.assertIsNone(await m.update_device_settings(B, {"volume_lock": True}))
+
+
 class AllDevicesApiTest(AioHTTPTestCase):
 
     async def get_application(self):

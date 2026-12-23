@@ -20,6 +20,79 @@ logger = logging.getLogger(__name__)
 MPD_HOST = "127.0.0.1"
 
 
+class StallDetector:
+    """Tells when MPD reports "play" but its position stands still.
+
+    RADIO BOB! drops its streams every night.  A connection the server
+    closes is re-opened by repeat mode at once.  Some stay open without
+    sending anything, though: MPD then waits for ever, keeps "play", and the
+    speaker is silent from the moment the position stops (23.12.2026,
+    measured: both within 0.2 s).
+
+    MPD could give up by itself (``low_speed_limit``/``low_speed_time`` of
+    its curl input), but that also cancels a server that is slow to send the
+    first byte, and MPD stops with an error then.  After the drop of
+    21.12.2026 the streams needed 2.6-4.8 s to start again; a limit short
+    enough to help would have kept them silent.  Hence two limits: a short
+    one for a stream that was playing, a long one for a stream that has not
+    started yet.
+    """
+
+    STALL_SECONDS = 3.0  # it was playing and stands still
+    START_SECONDS = (15.0, 30.0, 60.0)  # opened, no sound yet; the last one repeats
+    # A stream that keeps stalling is not re-opened every few seconds for hours
+    MAX_QUICK = 5  # stalls answered after STALL_SECONDS within QUICK_WINDOW
+    QUICK_WINDOW = 600.0  # seconds
+
+    def __init__(self) -> None:
+        self._last: tuple[float, float] | None = None  # (time, position)
+        self._still_since = 0.0
+        self._moving = False
+        self._failed_starts = 0
+        self._stalls: list[float] = []
+
+    def check(self, state: str | None, elapsed: object, now: float) -> float | None:
+        """Seconds of standstill if the stream should be re-opened, else None."""
+        try:
+            position = float(elapsed)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            position = None
+        if state != "play" or position is None:
+            self._last = None
+            self._failed_starts = 0
+            return None
+        if self._last is None or position < self._last[1]:
+            # Just opened, next entry or a seek back: no progress seen yet
+            self._last = (now, position)
+            self._still_since = now
+            self._moving = False
+            return None
+        gap, progress = now - self._last[0], position - self._last[1]
+        self._last = (now, position)
+        if progress > 0:
+            self._moving = True
+            self._failed_starts = 0
+            # It may have stopped somewhere between the two checks
+            self._still_since = now - max(0.0, gap - progress)
+        still = now - self._still_since
+        if still < self._limit(now):
+            return None
+        if self._moving:
+            self._stalls.append(now)
+        else:
+            self._failed_starts += 1
+        self._last = None
+        return still
+
+    def _limit(self, now: float) -> float:
+        if not self._moving:
+            return self.START_SECONDS[min(self._failed_starts, len(self.START_SECONDS) - 1)]
+        self._stalls = [t for t in self._stalls if now - t < self.QUICK_WINDOW]
+        if len(self._stalls) >= self.MAX_QUICK:
+            return self.START_SECONDS[0]
+        return self.STALL_SECONDS
+
+
 class MPDManager:
     """Manages an embedded MPD daemon and bridges AVRCP commands to it."""
 
@@ -448,15 +521,36 @@ class MPDManager:
         """Stop and start playback, re-opening the stream and the audio output.
 
         Used after a Bluetooth discovery scan, which can stall the A2DP link
-        long enough that MPD's output never recovers on its own (#319).
-        Equivalent to what a fresh ``media_player.play_media`` achieves.
+        long enough that MPD's output never recovers on its own (#319), and
+        for a stream that stalled or plays silence.
+
+        Only acts while MPD is playing *now*, so a stream the user paused or
+        stopped in the meantime stays that way.  Media with a known length
+        continues where it was; live streams have no position to return to.
+        (Taken from scyto's 2.2.0: 4537cfa, f5f0bde.)
         """
         await self._ensure_connected()
         if not self._client:
             return False
         try:
+            status = await self._client.status()
+            if status.get("state") != "play":
+                return False
+            song = status.get("song")
+            seekable = song is not None and float(status.get("duration") or 0) > 0
+            # No pause between stop and play: a stop or track change by the
+            # user in that gap would be overridden, and MPD cannot tell their
+            # stop from ours.  stop alone already closes the output.
             await self._client.stop()
-            await asyncio.sleep(0.5)
+            if seekable:
+                try:
+                    # seek also starts playback from the stopped state
+                    await self._client.seek(song, status.get("elapsed", "0"))
+                    return True
+                except Exception as e:
+                    if self._is_connection_error(e):
+                        raise
+                    logger.debug("MPD seek after restart failed (port %d): %s", self._port, e)
             await self._client.play()
             return True
         except Exception as e:
@@ -474,13 +568,15 @@ class MPDManager:
     # MPD reports it in status["error"], a plain stop or pause has none.
 
     PLAY_RETRY_DELAYS = (5, 10, 20, 60)  # seconds; the last one repeats
-    WATCH_INTERVAL = 5.0  # seconds between status checks
+    # 23.12.2026: 2 instead of 5 s, for the stall detection below
+    WATCH_INTERVAL = 2.0  # seconds between status checks
 
     async def _watch_playback(self) -> None:
         loop = asyncio.get_running_loop()
         attempt = 0
         next_try: float | None = None
         failing = False
+        stall = StallDetector()
         while self._running:
             await asyncio.sleep(self.WATCH_INTERVAL)
             if self._process is not None and self._process.returncode is not None:
@@ -494,6 +590,13 @@ class MPDManager:
                 status = await self.get_status()
                 await self._enforce_volume_lock(status)
                 state = status.get("state")
+                still = stall.check(state, status.get("elapsed"), loop.time())
+                if still is not None:
+                    logger.warning(
+                        "[mpd:%d] stream stalled (playing, but no progress for "
+                        "%.0f s) — re-opening it", self._port, still,
+                    )
+                    await self.restart_playback()
                 if state == "play":
                     if attempt:
                         logger.info(
@@ -534,7 +637,7 @@ class MPDManager:
         """Put the software volume back to the lock level when the lock is on.
 
         Anything can move it — a dashboard slider, an automation, the
-        speaker buttons via AVRCP.  Checked on every watch tick (5 s).
+        speaker buttons via AVRCP.  Checked on every watch tick (2 s).
         """
         if not self.volume_lock:
             return False

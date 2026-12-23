@@ -148,10 +148,30 @@ class LevelApiTest(AioHTTPTestCase):
         self.manager.config.save_settings.assert_called()
 
     async def test_level_comes_before_switching_the_lock_on(self):
+        self.manager.volume_lock_summary.return_value = {
+            "volume_lock_all": False, "volume_lock_any": True,
+        }
         resp = await self.client.put(
             "/api/settings", json={"volume_lock_all": True, "volume_lock_level": 90})
         self.assertEqual(resp.status, 200)
         self.assertEqual(self.calls, [("level", 90), ("all", True)])
+
+    async def test_unchanged_values_are_not_applied_again(self):
+        """Home Assistant sends its values again at every start (23.12.2026)."""
+        resp = await self.client.put(
+            "/api/settings", json={"volume_lock_level": 100, "volume_lock_all": True})
+        self.assertEqual(resp.status, 200)
+        self.assertEqual((await resp.json())["volume_lock_level"], 100)
+        self.assertEqual(self.calls, [])
+        self.manager.config.save_settings.assert_not_called()
+        self.manager.event_bus.emit.assert_not_called()
+
+    async def test_switching_off_counts_while_any_speaker_is_locked(self):
+        self.manager.volume_lock_summary.return_value = {
+            "volume_lock_all": False, "volume_lock_any": True,
+        }
+        await self.client.put("/api/settings", json={"volume_lock_all": False})
+        self.assertEqual(self.calls, [("all", False)])
 
     async def test_bad_levels_are_rejected(self):
         for bad in (9, 101, "85", 85.5, True, None):

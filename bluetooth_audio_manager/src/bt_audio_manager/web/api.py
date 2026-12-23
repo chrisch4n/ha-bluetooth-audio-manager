@@ -687,6 +687,19 @@ def create_api_routes(
         if errors:
             return web.json_response({"error": "; ".join(errors)}, status=400)
 
+        # Home Assistant sends its values again at every start: nothing to
+        # save, log or announce for those that have not changed.
+        now = _settings_payload()
+
+        def changed(key: str, value) -> bool:
+            if key == "volume_lock_all":  # off means: no speaker is locked
+                return not now.get("volume_lock_all") if value else bool(now.get("volume_lock_any", True))
+            return key not in now or now[key] != value
+
+        body = {key: value for key, value in body.items() if changed(key, value)}
+        if not body:
+            return web.json_response(now)
+
         # Apply to live config
         allowed = {"auto_reconnect", "reconnect_interval_seconds",
                     "reconnect_max_backoff_seconds", "scan_duration_seconds",
@@ -704,13 +717,12 @@ def create_api_routes(
             if manager.reconnect_service:
                 manager.reconnect_service.cancel_all()
 
-        # Persist
-        manager.config.save_settings()
-
         # Level first, so a lock switched on in the same request starts at it
         if "volume_lock_level" in body:
             await manager.set_volume_lock_level(body["volume_lock_level"])
-            manager.config.save_settings()
+
+        # Persist
+        manager.config.save_settings()
 
         # Volume lock for all devices: stored per device, not in settings.json
         if "volume_lock_all" in body:

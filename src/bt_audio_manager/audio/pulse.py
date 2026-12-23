@@ -402,10 +402,14 @@ class PulseAudioManager:
         except (FileNotFoundError, OSError) as exc:
             logger.debug("pactl not available: %s", exc)
             return {}
+        return self._parse_sample_specs(stdout.decode(errors="replace"))
 
+    @staticmethod
+    def _parse_sample_specs(text: str) -> dict[str, dict]:
+        """Sample specs by sink name from the output of ``pactl list sinks``."""
         specs: dict[str, dict] = {}
         current_name: str | None = None
-        for line in stdout.decode(errors="replace").splitlines():
+        for line in text.splitlines():
             stripped = line.strip()
             if stripped.startswith("Name:"):
                 current_name = stripped.split(":", 1)[1].strip()
@@ -503,6 +507,11 @@ class PulseAudioManager:
         """Set a specific sink as the PulseAudio default output."""
         await self._pulse.sink_default_set(sink_name)
         logger.info("Default audio output set to %s", sink_name)
+
+    async def has_bt_card(self, address: str) -> bool:
+        """Whether PulseAudio has created the speaker's card yet."""
+        card_name = "bluez_card." + address.replace(":", "_")
+        return any(c.name == card_name for c in await self._pulse.card_list())
 
     async def activate_bt_card_profile(self, address: str, profile: str = "a2dp") -> bool:
         """Activate a Bluetooth PA card profile for a specific device.
@@ -1070,8 +1079,9 @@ class PulseAudioManager:
         returncode, stdout, _ = await run_pactl("list", "sinks")
         if returncode != 0:
             return []
-        latencies = self.parse_sink_latencies(stdout.decode(errors="replace"))
-        specs = await self._pactl_sample_specs()
+        text = stdout.decode(errors="replace")
+        latencies = self.parse_sink_latencies(text)
+        specs = self._parse_sample_specs(text)
         result = []
         for name, lat in sorted(latencies.items()):
             if not name.startswith("bluez_sink.") or not name.endswith(".a2dp_sink"):

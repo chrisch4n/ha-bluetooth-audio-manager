@@ -69,6 +69,34 @@ class SilenceWatchTest(unittest.IsolatedAsyncioTestCase):
             await self.run_checks(m, 7)
         mpd.restart_playback.assert_awaited_once()  # second silence within the cooldown
 
+    async def test_still_silent_after_the_cooldown_is_reopened_again(self):
+        """23.12.2026: only the second check in a row could re-open a stream,
+        so a silence that began within the cooldown was never answered."""
+        m, mpd, p = build([0] * 6)
+        clock = [1000.0]
+        with p, patch("bt_audio_manager.manager.time.time", lambda: clock[0]):
+            for _ in range(6):
+                await m.check_silence()
+                clock[0] += m.SILENCE_REOPEN_COOLDOWN / 3
+        self.assertEqual(mpd.restart_playback.await_count, 2)  # checks 2 and 5
+
+    async def test_stopped_speaker_is_no_longer_reported(self):
+        m, mpd, p = build([0, 0])
+        with p:
+            await self.run_checks(m, 2)
+            self.assertEqual(len(m.silent_speakers()), 1)
+            mpd.get_status.return_value = {"state": "stop"}
+            await m.check_silence()
+        self.assertEqual(m.silent_speakers(), [])
+
+    async def test_unknown_state_keeps_the_report(self):
+        m, mpd, p = build([0, 0])
+        with p:
+            await self.run_checks(m, 2)
+            mpd.get_status.return_value = {"state": "unknown"}
+            await m.check_silence()
+        self.assertEqual(len(m.silent_speakers()), 1)
+
     async def test_unreadable_monitor_gives_no_verdict(self):
         m, mpd, p = build([0, None, 0])
         with p:

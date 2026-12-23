@@ -126,6 +126,18 @@
 > - **Repeat for live radio** — MPD runs with repeat on, so a stream the
 >   server ends is re-opened at once instead of falling silent. More than 5
 >   stream ends in 60 s switch repeat off for 10 minutes.
+> - **Stalled streams** — some stations drop a stream without closing the
+>   connection. MPD then waits for ever: it reports *playing*, its position
+>   stands still and the speaker is silent. Since cc.40 the app watches the
+>   position every 2 s and re-opens a stream that has stood still for 3 s
+>   (about 5 s of silence in tests, before 20–40 s until the silence watch
+>   stepped in). A stream that has not started yet gets 15 s, then 30 and
+>   60 s: after such a drop the server can need several seconds.
+> - **Reconnecting a speaker** — since cc.40 the search for the speaker's
+>   AVRCP player no longer holds up the audio (4 s per connect). It is skipped
+>   if AVRCP is switched off for the speaker and runs in the background
+>   otherwise. The app waits for PulseAudio's card instead (up to 5 s, usually
+>   under 1 s).
 > - **Retry after a stream error** — if MPD stops because the stream cannot
 >   be opened (internet or DNS down, station offline) it is retried after
 >   5, 10, 20 s and then every 60 s until it plays again. A plain stop or
@@ -166,9 +178,9 @@
 > - **Silence watch** — every 15 s (20 s before cc.38) the app records one second of each
 >   playing speaker's PulseAudio monitor. Two silent samples in a row (no
 >   sample above about −54 dBFS; radio is never that quiet for a whole second
->   twice 15 s apart; three before cc.37) re-open that MPD stream (at most once per 10
->   minutes), and the speaker is listed in `silent_speakers` of
->   `GET /api/diagnostics/pulse-bluetooth` until there is sound again;
+>   twice 15 s apart; three before cc.37) re-open that MPD stream (at most once per 2
+>   minutes, 10 before cc.40), and the speaker is listed in `silent_speakers` of
+>   `GET /api/diagnostics/pulse-bluetooth` until there is sound again or it is stopped;
 >   `silence_watch` there shows the threshold and the last peak per speaker
 >   (since cc.36; cc.34/35 only counted exact zeros, and a "silent" MP3 decodes
 >   to faint noise). Before, a speaker could stay silent while
