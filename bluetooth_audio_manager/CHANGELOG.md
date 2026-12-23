@@ -2,6 +2,15 @@
 
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
+## 2.1.0-cc.40 – 23.12.2026
+- Hängende Radio-Streams öffnet das Add-on selbst neu: MPD meldet „spielt“, aber die Position steht 3 s still. Im Test war es rund 5 s still statt 20–40 s. Ein Stream, der noch nicht angelaufen ist, bekommt 15 s Zeit. Anlass: RADIO BOB! trennt die Streams nachts, und manche Verbindung bleibt offen, ohne Daten zu liefern.
+- Neuverbinden rund 4 s schneller: Die Suche nach dem AVRCP-Player entfällt, wenn AVRCP für die Box aus ist, und läuft sonst nebenher. Stattdessen wartet das Add-on auf die Soundkarte der Box (höchstens 5 s).
+- Stick-Reset: Kommt ein Stick nicht wieder hoch oder meldet er einen Fehler, verbindet das Add-on die Boxen trotzdem weiter. Vorher startete danach niemand die Versuche neu.
+- Stille-Wächter pausiert nach einem Eingriff 2 statt 10 Minuten und greift auch dann ein, wenn die Stille in dieser Pause begann. Eine gestoppte Box gilt nicht mehr als stumm.
+- Unveränderte Einstellungen werden nicht mehr gespeichert, angewendet oder protokolliert. Home Assistant überträgt die Lautstärke-Sperre bei jedem Start; das füllte etwa das halbe Log.
+- Die Bitratenprüfung ruft `pactl` nur noch einmal statt zweimal auf.
+- MPD 0.24.20 und BlueZ aus Alpine 3.24 statt aus dem Entwicklungszweig, der sich nicht mehr installieren ließ. Tests und Probe-Build laufen jetzt bei jeder Änderung auf GitHub.
+
 ## 2.1.0-cc.39 – 15.12.2026
 - Scheitert das Neuverbinden nach 5 Minuten niedrigster Bitrate, setzt das Add-on den Stick dieser Box sofort zurück, statt lange neu zu versuchen. Andere Boxen am selben Stick werden danach nicht zusätzlich getrennt. Anlass: 105.9 war am 11.12. 15 Minuten still, bis die Automation den Stick nach 4 Minuten zurücksetzte.
 
