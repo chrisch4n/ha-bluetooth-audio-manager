@@ -504,7 +504,7 @@ radiostream_reparieren_ultralight:
     ist (connected und has_transport) und - nur wenn der Player playing meldet - ob der PulseAudio-Sink
     running ist; die Sink-Abfrage laesst den Ton kurz stocken. Gesunde Boxen werden nie angefasst;
     jeder Befund wird nach 2 s ein zweites Mal geprueft. Bluetooth nicht gesund: script.radiostream_reparieren_light
-    (BT-Reconnect). Bluetooth gesund, Player oder Sink nicht: MPD-Dienst der Box aus und an
+    (BT-Reconnect). Bluetooth gesund, Player oder Sink nicht: MPD-Dienst der Box neu starten
     plus Neuladen der MPD-Integration. Bleibt der Player unavailable, bis zu 3 Wiederholungen
     aus BT-Reconnect und script.radiostream_mpd_sicherstellen. Modus queued. Aenderungsgeschichte
     bis 21.11.2026: docs/chrischan-ha/historie.md im Repo chrisch4n/ha-bluetooth-audio-manager
@@ -606,20 +606,14 @@ radiostream_reparieren_ultralight:
         - action: rest_command.bt_audio_set_mpd
           data:
             address: '{{ address_map[player] }}'
-            mpd_enabled: false
-            mpd_port: '{{ (states(''input_text.radiostream_port_map'') | from_json)[player]
-              | int }}'
-          note: MPD-Daemon stoppen - deckt toten Daemon, nie gestarteten Daemon nach verzoegertem
-            Reconnect, UND den Audio-Routing/Sink-Bug ab (sink_healthy war false)
-        - delay:
-            seconds: 1
-        - action: rest_command.bt_audio_set_mpd
-          data:
-            address: '{{ address_map[player] }}'
             mpd_enabled: true
             mpd_port: '{{ (states(''input_text.radiostream_port_map'') | from_json)[player]
               | int }}'
-          note: MPD-Daemon wieder starten
+          note: 'MPD-Dienst der Box neu starten - deckt toten Daemon, nie gestarteten Daemon nach
+            verzoegertem Reconnect UND den Audio-Routing/Sink-Bug ab (sink_healthy war false).
+            23.12.2026 (Claude, auf Wunsch des Nutzers): ein Aufruf statt zwei. Der fruehere Schritt
+            davor (aus) schaltete nie aus, weil der REST-Befehl immer mpd_enabled true sendet - MPD
+            startete zweimal neu.'
         - delay:
             seconds: 2
         - action: homeassistant.reload_config_entry
@@ -685,7 +679,7 @@ radiostream_mpd_sicherstellen:
     Reconnect oft nicht mit (GitHub-Issue #316, zuletzt 25.09.2026 bei 87.5). Ablauf: bis
     zu 20s abwarten, ob der Player von selbst verfuegbar wird; falls nicht, NUR die Bluetooth-Geraete
     abfragen (get_devices, keine Sink-Abfrage = kein Stocken); ist die Box verbunden mit Audio-Transport,
-    MPD-Dienst aus/an (Port aus radiostream_port_map) und HA-MPD-Integration neu laden. Ist
+    MPD-Dienst neu starten (Port aus radiostream_port_map) und HA-MPD-Integration neu laden. Ist
     die Box noch nicht per Bluetooth da, passiert nichts (das ist Sache von BT-Reconnect/Watchdog).
     Wird aufgerufen von: Power-Ein, Voll-Reparatur, Neu koppeln, Diagnose-Retries. [25.11.2026
     Claude, auf Wunsch des Nutzers: MPD-Eintrag per config_entry_id() statt Entry-Map.]'
@@ -746,16 +740,11 @@ radiostream_mpd_sicherstellen:
         continue_on_error: true
         data:
           address: '{{ address_map[player] }}'
-          mpd_enabled: false
-          mpd_port: '{{ port_map[player] | int }}'
-      - delay:
-          seconds: 1
-      - action: rest_command.bt_audio_set_mpd
-        continue_on_error: true
-        data:
-          address: '{{ address_map[player] }}'
           mpd_enabled: true
           mpd_port: '{{ port_map[player] | int }}'
+        note: '23.12.2026 (Claude, auf Wunsch des Nutzers): ein Aufruf statt zwei. Er startet den
+          MPD-Dienst neu. Der fruehere Schritt davor (aus) schaltete nie aus, weil der REST-Befehl
+          immer mpd_enabled true sendet - MPD startete zweimal neu.'
       - delay:
           seconds: 2
       - action: homeassistant.reload_config_entry
@@ -815,7 +804,7 @@ radiostream_reparieren:
   description: 'Stufe 3 (Voll-Reparatur): schaltet die Steckdose der Box (Feld player) oder
     alle eingeschalteten Steckdosen aus, startet waehrend der 30 s Stromlosigkeit das Add-on
     1b3a7c56_bluetooth_audio_manager neu und schaltet danach wieder ein - bei allen nacheinander
-    mit 90 s Abstand, nur die vorher eingeschalteten. Der Add-on-Neustart betrifft immer alle
+    mit 90 s Abstand, nur die vorher nicht ausgeschalteten. Der Add-on-Neustart betrifft immer alle
     Boxen. Danach die MPD-Integrationen nacheinander neu laden und je Box script.radiostream_mpd_sicherstellen.
     Steckdosen switch.dose_bt_<p> fuer die Boxen aus input_text.radiostream_address_map, MPD-Eintraege
     per config_entry_id() des Players. Aenderungsgeschichte bis 21.11.2026: docs/chrischan-ha/historie.md
@@ -823,7 +812,8 @@ radiostream_reparieren:
     Wunsch des Nutzers: Beschreibung gekuerzt, Boxenlisten aus den Maps. 25.11.2026 Claude,
     auf Wunsch des Nutzers: MPD-Eintrag per config_entry_id() statt Entry-Map; Steckdosen nach
     Namensmuster statt dose_switch_map; 90 s statt 20 s Abstand beim Wiedereinschalten aller
-    Boxen.]'
+    Boxen. 23.12.2026 Claude, auf Wunsch des Nutzers: Neustart ueber hassio.app_restart (hassio.addon_restart
+    ist veraltet); Steckdosen mit unbekanntem Zustand werden wieder eingeschaltet.]'
   fields:
     player:
       description: 97_0, 105_9 oder 87_5 - leer lassen fuer alle drei (Totalausfall)
@@ -841,19 +831,22 @@ radiostream_reparieren:
       switch_map: '{% set b = (states(''input_text.radiostream_address_map'') | from_json).keys()
         | list %}{{ dict(zip(b, b | map(''regex_replace'', ''^'', ''switch.dose_bt_'') | list))
         }}'
-      vorher_an: '{% set ns = namespace(l=[]) %}{% for p in switch_map %}{% if is_state(switch_map[p],
-        ''on'') %}{% set ns.l = ns.l + [p] %}{% endif %}{% endfor %}{{ ns.l }}'
+      vorher_an: '{% set ns = namespace(l=[]) %}{% for p in switch_map %}{% if not is_state(switch_map[p],
+        ''off'') %}{% set ns.l = ns.l + [p] %}{% endif %}{% endfor %}{{ ns.l }}'
     note: '25.11.2026 (Claude, auf Wunsch des Nutzers): switch_map wird aus den Boxen der address_map
-      und dem Namensmuster switch.dose_bt_<p> gebildet (statt der frueheren Dose-Switch-Map)'
+      und dem Namensmuster switch.dose_bt_<p> gebildet (statt der frueheren Dose-Switch-Map).
+      23.12.2026 (Claude, auf Wunsch des Nutzers): Als vorher an zaehlt jede Steckdose, die nicht
+      off meldet. In den ersten rund 100 s nach einem HA-Start melden sie unknown; die Boxen blieben
+      dann nach der Reparatur aus.'
   - else:
     - action: switch.turn_off
       target:
         entity_id: '{{ switch_map.values() | list }}'
     - delay:
         seconds: 30
-    - action: hassio.addon_restart
+    - action: hassio.app_restart
       data:
-        addon: 1b3a7c56_bluetooth_audio_manager
+        app: 1b3a7c56_bluetooth_audio_manager
       note: Neustart waehrend alle Steckdosen aus sind, damit das Addon beim Start nicht sofort
         auf 3 Geraete gleichzeitig trifft
     - delay:
@@ -881,9 +874,9 @@ radiostream_reparieren:
         entity_id: '{{ switch_map[player] }}'
     - delay:
         seconds: 30
-    - action: hassio.addon_restart
+    - action: hassio.app_restart
       data:
-        addon: 1b3a7c56_bluetooth_audio_manager
+        app: 1b3a7c56_bluetooth_audio_manager
       note: Neustart waehrend alle Steckdosen aus sind, damit das Addon beim Start nicht sofort
         auf 3 Geraete gleichzeitig trifft
     - delay:

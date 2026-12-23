@@ -768,14 +768,6 @@ views:
       grid_options:
         columns: 6
     - type: tile
-      entity: automation.radiostream_bitrate_unten_bt_reconnect
-      name: 'Rauschen: Absicherung in HA (40 Min)'
-      icon: mdi:waveform
-      features:
-      - type: toggle
-      grid_options:
-        columns: 6
-    - type: tile
       entity: input_datetime.radiostream_letzte_automatische_voll_reparatur
       name: Letzte Auto-Reparatur
       icon: m3o:schedule

@@ -13,7 +13,7 @@ Zweck; die frühere Änderungsgeschichte steht in [`historie.md`](historie.md).
 
 | Datei | In HA | Inhalt |
 |-------|-------|--------|
-| [`automations.yaml`](automations.yaml) | `automations.yaml` (UI-Automationen) | Die 8 Radiostream-Automationen |
+| [`automations.yaml`](automations.yaml) | `automations.yaml` (UI-Automationen) | Die 7 Radiostream-Automationen |
 | [`scripts.yaml`](scripts.yaml) | `scripts.yaml` (UI-Skripte) | Die 11 Radiostream-Skripte + `benachrichtigung_alle_geraete` |
 | [`historie.md`](historie.md) | – | Die langen `description`-Texte (Änderungsgeschichte) der Automationen und Skripte, Stand 21.11.2026; in HA stehen seitdem nur noch kurze Zwecktexte |
 | [`dashboard-radio-streams.yaml`](dashboard-radio-streams.yaml) | Dashboard `radio-streams` (Rohkonfiguration) | Ansichten Receiver (Bedienung, Seite MEMORY für die Presets) und Reparatur (oben: „Wiedergabe" je Box, OK/Problem) |

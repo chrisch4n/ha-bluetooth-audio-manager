@@ -262,7 +262,6 @@ regelmäßigen Prüfungen sonst echte Läufe verdrängen.
 | **Wieder verfügbar** | Player kommt aus `unavailable` zurück (20 s) oder „spielt nicht" geht aus (Player spielt 90 s durchgehend) | Entwarnung mit Ausfalldauer, ersetzt die Ausfallmeldung (gleicher Tag). Nur wenn vorher eine Meldung verschickt wurde. |
 | **Nach HA-Start prüfen** | 3 Min nach HA-Start | Box seit dem Start weg: Diagnose, bei getrennter Bluetooth-Verbindung einmal Steckdosen-Zyklus. Holt verpasste Entwarnungen nach. |
 | **Lautstärke-Sperre an Add-on übertragen** | Schalter `lautstarke_fest_100`, Wert `lautstarke_alle_boxen`, HA-Start | Gibt den Sperr-Wert (10–100 %) als `volume_lock_level` ans Add-on und setzt `volume_lock` für alle Boxen per REST (bei reiner Wert-Änderung nur den Wert). |
-| **Bitrate unten: BT-Reconnect** (seit 21.11.2026, Absicherung) | `binary_sensor.radiostream_<p>_bitrate_unten` seit 40 Min an; zusätzlich alle 15 Min eine Prüfung, falls der Sensor schon ohne Wechsel an war | Normalerweise verbindet das Add-on (ab cc.30) eine Box nach 5 Min auf der untersten Bitrate selbst neu. Hängt sie trotzdem 40 Min unten: `rest_command.bt_audio_force_reconnect` nur für diese Box, 30 s später `radiostream_mpd_sicherstellen`, Push nur an das eigene Handy (Tag `radiostream_bitrate`). Nicht während Voll-Reparatur, Stick-Reset oder Zyklus aller Boxen; höchstens einmal in 30 Min; 30 Traces. |
 | **Stick-Reset je Stick** (Entity `automation.radiostream_stick_reset_bei_mehrfachausfall`) | `sensor.radiostream_sticks_ohne_verbindung` nennt seit 4 Min einen oder mehrere Sticks (alle aktiven Boxen mit Strom an diesem Stick: Player `unavailable`) | Startet `radiostream_stick_zuruecksetzen` mit Stufe *auto* nur für den genannten Stick (bei mehreren für alle). Nicht während Voll-Reparatur, Zyklus aller Boxen oder eines laufenden Stick-Resets; höchstens einmal in 30 Min (ab 13.11.2026, je Stick seit 18.11.2026; vorher: zwei Boxen ohne Verbindung). |
 
 Am 21.11.2026 gelöscht: *Sender-Auswahl persistieren* und *Senderlisten
@@ -363,10 +362,10 @@ siehe `radiostream_stick_zuruecksetzen`). `bt_audio_put_settings` nimmt
 abfragt. *An* heißt: Die Box hängt auf der untersten SBC-Stufe (15 Frames pro Paket
 statt 5–7) – der UKW-Sender rauscht. Attribut `sbc_frames_per_packet`. Am 21.11.2026
 mit dem Gap-Monitor geprüft: fünf Abfragen in drei Minuten, auf den gesunden Boxen
-keine einzige Stockung. Die Automation *Bitrate unten: BT-Reconnect* verbindet eine
-betroffene Box nach 40 Minuten neu – als Absicherung, denn ab cc.30 verbindet das Add-on
-selbst eine spielende Box neu, die 5 Minuten auf der untersten Stufe hängt (Einstellung
-*Reconnect after minutes at the lowest bitrate*). Kacheln „Bitrate“ in *Reparatur → Status*.
+keine einzige Stockung. Ab cc.30 verbindet das Add-on eine spielende Box selbst neu, die
+5 Minuten auf der untersten Stufe hängt (Einstellung *Reconnect after minutes at the lowest
+bitrate*). Die Absicherung in HA (Automation *Bitrate unten: BT-Reconnect*, nach 40 Minuten)
+ist seit 23.12.2026 gelöscht; sie lief zuletzt am 21.11.2026. Kacheln „Bitrate“ in *Reparatur → Status*.
 
 Die Signalstärke (`sensor.radiostream_bt_signal`) bleibt beim Skript in HA Core (seit
 21.11.2026 meldet es eine verbundene, aber nicht lesbare Box als „Lesefehler: …“ statt als
