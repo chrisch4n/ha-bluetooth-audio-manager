@@ -123,9 +123,13 @@
 >
 > Optimisations:
 >
-> - **Repeat for live radio** — MPD runs with repeat on, so a stream the
->   server ends is re-opened at once instead of falling silent. More than 5
->   stream ends in 60 s switch repeat off for 10 minutes.
+> - **Repeat for live radio** — a live stream the server ends is re-opened at
+>   once instead of falling silent: the app switches MPD's repeat mode on
+>   while the only queue entry is a stream that has played for 30 s without a
+>   known length. Files, announcements and playlists end normally (since
+>   cc.41; before, repeat was always on and an announcement started over). A
+>   repeat mode you set yourself is left alone. More than 5 stream ends in
+>   60 s switch repeat off for 10 minutes.
 > - **Stalled streams** — some stations drop a stream without closing the
 >   connection. MPD then waits for ever: it reports *playing*, its position
 >   stands still and the speaker is silent. Since cc.40 the app watches the

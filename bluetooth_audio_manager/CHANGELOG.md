@@ -2,6 +2,10 @@
 
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
+## 2.1.0-cc.41 – 24.12.2026
+- Wiederholen gilt nur noch für Live-Streams: Das Add-on schaltet es ein, wenn ein Stream ohne bekannte Länge 30 s gespielt hat, und sofort wieder aus, wenn etwas anderes in die Warteschlange kommt. Vorher war es immer an, und eine Ansage oder ein Klingelton über den MPD-Player begann von vorn, bis etwas sie stoppte. Ein selbst eingestelltes Wiederholen bleibt unberührt.
+- Endet ein neu gewählter Sender schon in den ersten 30 s, öffnet das Add-on ihn nicht selbst neu; das übernimmt dann wie bisher Home Assistant.
+
 ## 2.1.0-cc.40 – 23.12.2026
 - Hängende Radio-Streams öffnet das Add-on selbst neu: MPD meldet „spielt“, aber die Position steht 3 s still. Im Test war es rund 5 s still statt 20–40 s. Ein Stream, der noch nicht angelaufen ist, bekommt 15 s Zeit. Anlass: RADIO BOB! trennt die Streams nachts, und manche Verbindung bleibt offen, ohne Daten zu liefern.
 - Neuverbinden rund 4 s schneller: Die Suche nach dem AVRCP-Player entfällt, wenn AVRCP für die Box aus ist, und läuft sonst nebenher. Stattdessen wartet das Add-on auf die Soundkarte der Box (höchstens 5 s).
