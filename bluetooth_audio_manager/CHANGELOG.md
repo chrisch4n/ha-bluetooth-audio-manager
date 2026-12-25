@@ -2,6 +2,10 @@
 
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
+## 2.1.0-cc.43 – 25.12.2026
+- Entfernt: alles, was Radiosender am Laufen hält. Wiederholen von Live-Streams, Neustart nach einem Stream-Fehler, Neuöffnen hängender Streams und Fortsetzen des Senders nach einem Neustart oder Verbindungsabriss macht jetzt die eigene App [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras). **Sie muss ab 0.4.0 laufen**, sonst bleibt eine Box nach einem Neustart still, bis Home Assistant sie startet.
+- Beim Neuverbinden wegen niedriger Bitrate oder 48 kHz beendet das Add-on den MPD der Box, statt ihn zu stoppen. So erkennt BT Audio Extras, dass der Sender danach weiterspielen soll.
+
 ## 2.1.0-cc.42 – 25.12.2026
 - Entfernt: der Gap-Monitor (`/api/diagnostics/gap-monitor`) und der Stille-Wächter (`silent_speakers` und `silence_watch` in `/api/diagnostics/pulse-bluetooth`). Beide liegen jetzt in der eigenen App [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras), damit dieser Build weniger von scytos Code abweicht. Ohne diese App (ab 0.2.0) öffnet niemand mehr eine Box neu, die laut MPD spielt, aber nur Stille ausgibt.
 
