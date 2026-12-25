@@ -2,7 +2,7 @@
 
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
-## Nächste Version
+## 2.1.0-cc.42 – 25.12.2026
 - Entfernt: der Gap-Monitor (`/api/diagnostics/gap-monitor`) und der Stille-Wächter (`silent_speakers` und `silence_watch` in `/api/diagnostics/pulse-bluetooth`). Beide liegen jetzt in der eigenen App [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras), damit dieser Build weniger von scytos Code abweicht. Ohne diese App (ab 0.2.0) öffnet niemand mehr eine Box neu, die laut MPD spielt, aber nur Stille ausgibt.
 
 ## 2.1.0-cc.41 – 24.12.2026
