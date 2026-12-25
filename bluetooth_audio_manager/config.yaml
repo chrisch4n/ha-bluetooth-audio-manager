@@ -1,7 +1,7 @@
 name: "Bluetooth Audio Manager (Chrischan)"
 version: "2.1.0-cc.42"
 slug: bluetooth_audio_manager
-description: "Patched build of scyto's add-on (fixes for #315-#319 plus MPD stream volume). Manage Bluetooth audio device connections (A2DP) with persistent pairing, auto-reconnect, and AppArmor security. Gap monitor and silence watch are now in the separate app BT Audio Extras."
+description: "Patched build of scyto's add-on (fixes for #315-#319 plus MPD stream volume). Manage Bluetooth audio device connections (A2DP) with persistent pairing, auto-reconnect, and AppArmor security. Gap monitor, silence watch and what keeps radio stations playing are now in the separate app BT Audio Extras."
 url: "https://github.com/chrisch4n/ha-bluetooth-audio-manager/tree/chrischan"
 # No "image:" — the Supervisor builds this folder locally (see tools/sync-addon-build.sh).
 arch:

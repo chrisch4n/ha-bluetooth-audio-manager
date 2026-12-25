@@ -30,12 +30,15 @@ def build(sinks, *, minutes=5, playing=True):
     m._rate_fix_running = set()
     m._device_connect_time = {A: 1.0, B: 1.0}
     m.pulse = MagicMock(bt_sink_encoder_estimates=AsyncMock(return_value=sinks))
-    mpd = MagicMock(is_running=True, handle_command=AsyncMock(), resume=AsyncMock(return_value=True),
-                    playback_snapshot=AsyncMock(return_value={"uri": "http://radio/bob", "playing": playing}))
+    mpd = MagicMock(is_running=True, handle_command=AsyncMock(), stop=AsyncMock(),
+                    get_status=AsyncMock(return_value={"state": "play" if playing else "stop"}))
     m._mpd_instances = {A: mpd, B: mpd}
-    m.force_reconnect_device = AsyncMock(return_value=True)
-    m._resume_state = MagicMock(return_value={})
-    m._save_resume_state = MagicMock()
+
+    async def reconnect(address):
+        m._mpd_instances[address] = mpd  # the reconnect starts a new daemon
+        return True
+
+    m.force_reconnect_device = AsyncMock(side_effect=reconnect)
     return m, mpd
 
 
@@ -63,7 +66,7 @@ class BitrateWatchTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(f("alsa_output.pci.analog-stereo"))
         self.assertIsNone(f(""))
 
-    async def test_reconnects_after_the_set_time_and_keeps_the_station(self):
+    async def test_reconnects_after_the_set_time(self):
         m, mpd = build([sink(SINK_A, True), sink(SINK_B, False)])
         self.assertEqual(await m.check_lowest_bitrate(), [])  # first seen now
         self.clock.now += 4 * 60
@@ -71,8 +74,10 @@ class BitrateWatchTest(unittest.IsolatedAsyncioTestCase):
         self.clock.now += 61
         self.assertEqual(await m.check_lowest_bitrate(), [A])
         m.force_reconnect_device.assert_awaited_once_with(A)
-        self.assertEqual([c.args[0] for c in mpd.handle_command.await_args_list], ["Stop"])
-        mpd.resume.assert_awaited_once_with("http://radio/bob")
+        # The daemon goes as a whole: BT Audio Extras would take a "Stop" for the
+        # user's and not play the station on
+        mpd.stop.assert_awaited_once()
+        mpd.handle_command.assert_not_called()
 
     async def test_recovering_bitrate_resets_the_time(self):
         m, _ = build([sink(SINK_A, True)])
@@ -119,22 +124,6 @@ class BitrateWatchTest(unittest.IsolatedAsyncioTestCase):
         m._rate_fix_running.add(A)
         self.assertEqual(await m.check_lowest_bitrate(), [])
         m.force_reconnect_device.assert_not_awaited()
-
-    async def test_station_noted_when_speaker_not_back_yet(self):
-        m, mpd = build([sink(SINK_A, True)])
-        state = {}
-        m._resume_state = MagicMock(return_value=state)
-
-        async def reconnect(address):
-            m._mpd_instances[address] = MagicMock(is_running=False)
-            return False
-
-        m.force_reconnect_device = AsyncMock(side_effect=reconnect)
-        await m.check_lowest_bitrate()
-        self.clock.now += 6 * 60
-        self.assertEqual(await m.check_lowest_bitrate(), [A])
-        self.assertEqual(state[A]["uri"], "http://radio/bob")
-        m._save_resume_state.assert_called_once()
 
     async def test_failed_reconnect_resets_the_adapter_at_once(self):
         """11.12.2026: the stick only worked again after a reset 4 min later."""

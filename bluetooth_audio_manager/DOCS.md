@@ -4,7 +4,10 @@
 > To keep this build easy to maintain, functions that do not have to be part of
 > the manager move to an app of their own,
 > [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras). Moved so
-> far: gap monitor and silence watch (cc.42). Install it as well to keep them.
+> far: gap monitor and silence watch (cc.42), and all that keeps radio stations
+> playing (cc.43): repeat for live streams, retry after an error, re-opening
+> stalled streams, and playing the station on after a restart or a dropped
+> speaker. Install it as well to keep them (0.4.0 or later).
 >
 > Fixes for the issues reported upstream:
 >
@@ -108,8 +111,8 @@
 >   A2DP stream picks its format: the app's connects run at 44.1 kHz, but a
 >   speaker connecting by itself after a power cycle may pick 48 kHz
 >   (resampling, ~9 % more radio time). Such a speaker is disconnected and
->   connected again from the app a few seconds after the connect (the
->   station is queued again afterwards); at most two attempts per speaker in
+>   connected again from the app a few seconds after the connect (BT
+>   Audio Extras plays the station on afterwards); at most two attempts per speaker in
 >   10 minutes. Up to cc.24 only the A2DP stream was re-opened, which could
 >   leave a speaker decoding at 48 kHz — it then played about 9 % too fast.
 >
@@ -119,7 +122,8 @@
 >   the lowest step (15 SBC frames per packet, `at_lowest_step` in
 >   `GET /api/diagnostics/pulse-bluetooth`) keeps sounding bad and an FM
 >   transmitter hisses. The app looks once a minute and reconnects a
->   playing speaker that has been there this long; the station plays on.
+>   playing speaker that has been there this long; BT
+>   Audio Extras plays the station on.
 >   At most once per speaker in 30 minutes, so a link that is simply too
 >   weak does not loop — move the adapter closer (USB extension) instead.
 >   If that reconnect fails, the app resets the speaker's adapter at once
@@ -129,43 +133,12 @@
 >
 > Optimisations:
 >
-> - **Repeat for live radio** — a live stream the server ends is re-opened at
->   once instead of falling silent: the app switches MPD's repeat mode on
->   while the only queue entry is a stream that has played for 30 s without a
->   known length. Files, announcements and playlists end normally (since
->   cc.41; before, repeat was always on and an announcement started over). A
->   repeat mode you set yourself is left alone. More than 5 stream ends in
->   60 s switch repeat off for 10 minutes.
-> - **Stalled streams** — some stations drop a stream without closing the
->   connection. MPD then waits for ever: it reports *playing*, its position
->   stands still and the speaker is silent. Since cc.40 the app watches the
->   position every 2 s and re-opens a stream that has stood still for 3 s
->   (about 5 s of silence in tests, 20–40 s if only the silence watch
->   steps in). A stream that has not started yet gets 15 s, then 30 and
->   60 s: after such a drop the server can need several seconds.
 > - **Reconnecting a speaker** — since cc.40 the search for the speaker's
 >   AVRCP player no longer holds up the audio (4 s per connect). It is skipped
 >   if AVRCP is switched off for the speaker and runs in the background
 >   otherwise. The app waits for PulseAudio's card instead (up to 5 s, usually
 >   under 1 s).
-> - **Retry after a stream error** — if MPD stops because the stream cannot
->   be opened (internet or DNS down, station offline) it is retried after
->   5, 10, 20 s and then every 60 s until it plays again. A plain stop or
->   pause is left alone; a stop issued while the error is still pending is
->   indistinguishable from it, so to really stop during an outage switch the
->   speaker off as usual.
-> - **Resume after a restart** — MPD cannot keep its own state file in an
->   add-on container, so every new daemon starts with an empty queue. When
->   the app stops a daemon because the app restarts or updates, or because
->   its speaker dropped, it notes the station that was playing
->   (`/data/playback_resume.json`) and plays it again as soon as that
->   speaker's daemon is back (entries older than 30 minutes are dropped).
->   Stopped, forgotten or MPD-disabled speakers are not resumed. When a
->   speaker drops, MPD has already paused itself on the vanished sink
->   ("Failed to open audio output"); since cc.31 that pause keeps the
->   station noted (only a real stop clears it), so the station resumes as
->   soon as the speaker is back — before, it stayed silent until Home
->   Assistant started it again. The BlueZ disconnect reason is logged too
+> - **Drop reasons** — the BlueZ disconnect reason is logged
 >   (`reason=org.bluez.Reason.Timeout` = radio link lost, `Remote` = the
 >   speaker ended it).
 > - **Unreachable speaker, others on the same adapter** — every failed page
@@ -181,10 +154,8 @@
 >   or the audio service is restarted later, the app reconnects by itself
 >   (one attempt every 10 s, `PulseAudio is reachable again ...` in the log)
 >   and sets up the speakers that are still connected; before, this needed
->   an app restart. `pactl` calls are limited to 10 s. Since cc.34 the
->   stations that the restart paused play again right after (one speaker
->   every 3 s); tested 25 Nov 2026: reconnected after 2 s, before cc.34
->   the stations waited 19–25 s for Home Assistant.
+>   an app restart. `pactl` calls are limited to 10 s.
+>   MPD pauses itself while PulseAudio is away; BT Audio Extras starts it again.
 > - **Silent speakers** — a speaker that plays according to MPD but outputs only
 >   silence is looked after by the silence watch of [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras),
 >   an app of its own next to this one (built in here before cc.42).
@@ -213,8 +184,8 @@
 > Known limitations of this build:
 >
 > - After the app restarts or updates, MPD does not resume playback by
->   itself; something outside (e.g. a Home Assistant automation) has to
->   start it again. Home Assistant's MPD players may go straight from
+>   itself; something outside has to start it again: BT Audio Extras or a
+>   Home Assistant automation. Home Assistant's MPD players may go straight from
 >   *playing* to *off* without passing through *unavailable*.
 > - A changed friendly name reaches the MPD output name only at the next
 >   MPD start.
@@ -226,8 +197,8 @@
 >   adapters (see *Bluetooth Adapters*).
 > - Without the adapter configured by MAC the app does not play: it waits
 >   for that adapter and no longer falls back to another one.
-> - After PulseAudio was restarted, the app restores sinks and MPD and
->   (since cc.34) plays the paused stations again.
+> - After PulseAudio was restarted, the app restores sinks and MPD;
+>   the paused stations are started again by BT Audio Extras.
 > - Signal strength is only measured during a scan, and a scan disturbs
 >   running streams on the same adapter.
 > - On HAOS the audio plugin's PulseAudio log is not available (see

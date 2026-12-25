@@ -20,79 +20,6 @@ logger = logging.getLogger(__name__)
 MPD_HOST = "127.0.0.1"
 
 
-class StallDetector:
-    """Tells when MPD reports "play" but its position stands still.
-
-    RADIO BOB! drops its streams every night.  A connection the server
-    closes is re-opened by repeat mode at once.  Some stay open without
-    sending anything, though: MPD then waits for ever, keeps "play", and the
-    speaker is silent from the moment the position stops (23.12.2026,
-    measured: both within 0.2 s).
-
-    MPD could give up by itself (``low_speed_limit``/``low_speed_time`` of
-    its curl input), but that also cancels a server that is slow to send the
-    first byte, and MPD stops with an error then.  After the drop of
-    21.12.2026 the streams needed 2.6-4.8 s to start again; a limit short
-    enough to help would have kept them silent.  Hence two limits: a short
-    one for a stream that was playing, a long one for a stream that has not
-    started yet.
-    """
-
-    STALL_SECONDS = 3.0  # it was playing and stands still
-    START_SECONDS = (15.0, 30.0, 60.0)  # opened, no sound yet; the last one repeats
-    # A stream that keeps stalling is not re-opened every few seconds for hours
-    MAX_QUICK = 5  # stalls answered after STALL_SECONDS within QUICK_WINDOW
-    QUICK_WINDOW = 600.0  # seconds
-
-    def __init__(self) -> None:
-        self._last: tuple[float, float] | None = None  # (time, position)
-        self._still_since = 0.0
-        self._moving = False
-        self._failed_starts = 0
-        self._stalls: list[float] = []
-
-    def check(self, state: str | None, elapsed: object, now: float) -> float | None:
-        """Seconds of standstill if the stream should be re-opened, else None."""
-        try:
-            position = float(elapsed)  # type: ignore[arg-type]
-        except (TypeError, ValueError):
-            position = None
-        if state != "play" or position is None:
-            self._last = None
-            self._failed_starts = 0
-            return None
-        if self._last is None or position < self._last[1]:
-            # Just opened, next entry or a seek back: no progress seen yet
-            self._last = (now, position)
-            self._still_since = now
-            self._moving = False
-            return None
-        gap, progress = now - self._last[0], position - self._last[1]
-        self._last = (now, position)
-        if progress > 0:
-            self._moving = True
-            self._failed_starts = 0
-            # It may have stopped somewhere between the two checks
-            self._still_since = now - max(0.0, gap - progress)
-        still = now - self._still_since
-        if still < self._limit(now):
-            return None
-        if self._moving:
-            self._stalls.append(now)
-        else:
-            self._failed_starts += 1
-        self._last = None
-        return still
-
-    def _limit(self, now: float) -> float:
-        if not self._moving:
-            return self.START_SECONDS[min(self._failed_starts, len(self.START_SECONDS) - 1)]
-        self._stalls = [t for t in self._stalls if now - t < self.QUICK_WINDOW]
-        if len(self._stalls) >= self.MAX_QUICK:
-            return self.START_SECONDS[0]
-        return self.STALL_SECONDS
-
-
 class MPDManager:
     """Manages an embedded MPD daemon and bridges AVRCP commands to it."""
 
@@ -126,16 +53,7 @@ class MPDManager:
         self._connect_lock = asyncio.Lock()
         self._sink_name: str | None = None
         self._stderr_task: asyncio.Task | None = None
-        # Repeat mode for live streams + guard against a reconnect loop
-        # (see _update_repeat)
-        self._live_uri: str | None = None  # last entry recognised as live
-        self._repeat_on = False  # switched on by us; a user's repeat is left alone
-        self._repeat_paused = False  # the guard has tripped
-        self._repeat_lock = asyncio.Lock()
-        self._queue_task: asyncio.Task | None = None  # see _watch_queue
-        self._stream_ends: list[float] = []
-        self._repeat_guard_task: asyncio.Task | None = None
-        self._watch_task: asyncio.Task | None = None  # see _watch_playback
+        self._watch_task: asyncio.Task | None = None  # see _watch_volume_lock
         # Hold MPD's software volume at volume_lock_level (per-device
         # "volume_lock" setting; the level is app-wide, default 100)
         self.volume_lock: bool = False
@@ -158,23 +76,16 @@ class MPDManager:
         await self._start_daemon()
         await self._connect_client()
         self._running = True
-        self._watch_task = asyncio.create_task(self._watch_playback())
-        self._queue_task = asyncio.create_task(self._watch_queue())
+        self._watch_task = asyncio.create_task(self._watch_volume_lock())
         logger.info("MPD started for %s on port %d", self._address, self._port)
 
     async def stop(self) -> None:
         """Disconnect client and terminate MPD daemon."""
         self._running = False
-        for task in (self._repeat_guard_task, self._watch_task):
-            if task and not task.done():
-                task.cancel()
-        self._repeat_guard_task = None
-        self._watch_task = None
-        if self._queue_task:
-            # Wait for it: its connection must be closed before MPD goes away
-            self._queue_task.cancel()
-            await asyncio.gather(self._queue_task, return_exceptions=True)
-            self._queue_task = None
+
+        if self._watch_task:
+            self._watch_task.cancel()
+            self._watch_task = None
 
         if self._stderr_task:
             self._stderr_task.cancel()
@@ -329,177 +240,29 @@ class MPDManager:
         await asyncio.sleep(0.5)
         if self._process.returncode is not None:
             stderr = await self._process.stderr.read()
-            raise RuntimeError(f"MPD failed to start: {stderr.decode().strip()}")
+            raise RuntimeError(f"MPD failed to start: {stderr.decode(errors='replace').strip()}")
         logger.info("MPD daemon started (pid=%d, port=%d)", self._process.pid, self._port)
         # Stream MPD's stderr to our logger so errors are visible
         self._stderr_task = asyncio.create_task(self._stream_stderr())
 
     async def _stream_stderr(self) -> None:
-        """Read MPD stderr line by line and forward to our logger."""
-        # This reader must outlive odd input: once it stops, nothing drains
-        # MPD's stderr pipe, the pipe fills up and MPD blocks on its next
-        # log line — the daemon then hangs with the process still alive.
-        while self._process and self._process.stderr:
+        """Read MPD stderr line by line and forward to our logger.
+
+        Must not stop while MPD runs: once nobody empties the pipe it fills
+        up, and MPD hangs on its next log line.
+        """
+        stderr = self._process.stderr
+        while True:
             try:
-                line = await self._process.stderr.readline()
+                line = await stderr.readline()
             except ValueError:
-                # Line longer than the stream limit; asyncio has already
-                # dropped it from the buffer, so just carry on.
-                logger.debug("[mpd:%d] over-long log line skipped", self._port)
-                continue
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.debug("[mpd:%d] log reader stopped: %s", self._port, e)
-                return
+                continue  # line over the size limit; asyncio has dropped it
             if not line:
-                return
-            try:
-                # MPD logs stream titles and URLs as received — not always UTF-8.
-                text = line.decode(errors="replace").rstrip()
-                if text:
-                    logger.info("[mpd:%d] %s", self._port, text)
-                    if "player: played " in text:
-                        self._on_stream_end()
-            except Exception as e:
-                logger.debug("[mpd:%d] log line not handled: %s", self._port, e)
-
-    # -- Repeat mode ---------------------------------------------------------
-    #
-    # A live radio stream "ends" whenever the server closes the connection.
-    # MPD then logs "player: played <url>" and simply stops: the speaker
-    # stays silent until something outside notices and plays again (minutes,
-    # with a polling watchdog).  With repeat on and a single-entry queue MPD
-    # re-opens the same URL straight away.  A real error (server down) still
-    # stops playback, so repeat alone cannot spin.  The guard below covers
-    # the remaining case of a server that keeps accepting and immediately
-    # closing: too many ends in a short time switch repeat off for a while.
-    #
-    # Repeat is only on while the single queue entry is a live stream.  With
-    # repeat always on, a finite file (an announcement, a doorbell sound)
-    # started over until something stopped it.  MPD does not say whether an
-    # entry is live, so it counts as live once it has played for LIVE_SECONDS
-    # without a known length.  The wait is for announcements that are sent
-    # without a length (chunked TTS); those are over by then.
-
-    LIVE_SECONDS = 30.0
-    REPEAT_GUARD_MAX_ENDS = 5      # stream ends tolerated within the window
-    REPEAT_GUARD_WINDOW = 60.0     # seconds
-    REPEAT_GUARD_COOLDOWN = 600.0  # seconds repeat stays off after tripping
-
-    async def enable_repeat(self) -> bool:
-        """Turn MPD's repeat mode on (see _update_repeat for when)."""
-        await self._ensure_connected()
-        if not self._client:
-            return False
-        try:
-            await self._client.repeat(1)
-            await self._client.single(0)
-            self._repeat_on = True
-            return True
-        except Exception as e:
-            logger.debug("MPD repeat on failed (port %d): %s", self._port, e)
-            if self._is_connection_error(e):
-                self._disconnect_client()
-            return False
-
-    async def _set_repeat_off(self) -> None:
-        await self._ensure_connected()
-        if not self._client:
-            return
-        try:
-            await self._client.repeat(0)
-            self._repeat_on = False
-        except Exception as e:
-            logger.debug("MPD repeat off failed (port %d): %s", self._port, e)
-            if self._is_connection_error(e):
-                self._disconnect_client()
-
-    async def _update_repeat(self) -> None:
-        """Repeat on for a live stream, off for anything else.
-
-        Called on every watch tick and, through _watch_queue, as soon as the
-        queue changes.  Only touches a repeat mode switched on here: one the
-        user set for a file or a playlist stays.
-        """
-        async with self._repeat_lock:
-            client = self._client
-            if not client:
-                return
-            try:
-                status = await client.status()
-                uri = (await client.currentsong() or {}).get("file")
-                if uri and status.get("state") == "play":
-                    if float(status.get("duration") or 0) > 0:
-                        if uri == self._live_uri:
-                            self._live_uri = None
-                    elif float(status.get("elapsed") or 0) >= self.LIVE_SECONDS:
-                        self._live_uri = uri
-                live = (
-                    uri is not None
-                    and uri == self._live_uri
-                    and int(status.get("playlistlength") or 0) == 1
-                )
-            except Exception as e:
-                logger.debug("MPD repeat check failed (port %d): %s", self._port, e)
-                return
-            if live and not self._repeat_on and not self._repeat_paused:
-                if await self.enable_repeat():
-                    logger.info("[mpd:%d] live stream — repeat on", self._port)
-            elif self._repeat_on and not live:
-                await self._set_repeat_off()
-                logger.info("[mpd:%d] no live stream any more — repeat off", self._port)
-
-    async def _watch_queue(self) -> None:
-        """Run _update_repeat the moment MPD reports a new entry.
-
-        The watch tick alone would be too late for a sound shorter than the
-        tick: started right after a live stream, it would play twice.
-        """
-        while self._running:
-            client = MPDClient()
-            try:
-                await client.connect(MPD_HOST, self._port)
-                if self._password:
-                    await client.password(self._password)
-                async for _ in client.idle(["playlist", "player"]):
-                    await self._update_repeat()
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.debug("[mpd:%d] queue watch interrupted: %s", self._port, e)
-            finally:
-                client.disconnect()
-            await asyncio.sleep(self.WATCH_INTERVAL)
-
-    def _on_stream_end(self) -> None:
-        if not self._repeat_on:
-            return  # a file or a stopped stream: nothing is re-opened
-        now = asyncio.get_running_loop().time()
-        self._stream_ends = [t for t in self._stream_ends if now - t < self.REPEAT_GUARD_WINDOW]
-        self._stream_ends.append(now)
-        if len(self._stream_ends) <= self.REPEAT_GUARD_MAX_ENDS:
-            return
-        if self._repeat_guard_task and not self._repeat_guard_task.done():
-            return  # already tripped
-        logger.warning(
-            "[mpd:%d] stream ended %d times within %ds — repeat off for %ds "
-            "to avoid hammering the server",
-            self._port, len(self._stream_ends), int(self.REPEAT_GUARD_WINDOW),
-            int(self.REPEAT_GUARD_COOLDOWN),
-        )
-        self._stream_ends.clear()
-        self._repeat_guard_task = asyncio.ensure_future(self._repeat_cooldown())
-
-    async def _repeat_cooldown(self) -> None:
-        self._repeat_paused = True
-        try:
-            await self._set_repeat_off()
-            await asyncio.sleep(self.REPEAT_GUARD_COOLDOWN)
-        finally:
-            self._repeat_paused = False
-        if self.is_running:
-            await self._update_repeat()  # back on if the stream is still there
+                break
+            # Stream titles and URLs are logged as received, not always UTF-8
+            text = line.decode(errors="replace").rstrip()
+            if text:
+                logger.info("[mpd:%d] %s", self._port, text)
 
     # -- Client connection --
 
@@ -538,7 +301,7 @@ class MPDManager:
                 # Not only OSError: python-mpd2 raises its own ConnectionError
                 # / ProtocolError (no relation to the builtins) when MPD
                 # accepts the connection but does not answer the hello in
-                # time.  Letting those escape used to end _watch_playback.
+                # time.  Letting those escape would end the caller.
                 last_error = e
                 try:
                     client.disconnect()
@@ -606,13 +369,11 @@ class MPDManager:
         """Stop and start playback, re-opening the stream and the audio output.
 
         Used after a Bluetooth discovery scan, which can stall the A2DP link
-        long enough that MPD's output never recovers on its own (#319), and
-        for a stream that stalled or plays silence.
+        long enough that MPD's output never recovers on its own (#319).
 
         Only acts while MPD is playing *now*, so a stream the user paused or
         stopped in the meantime stays that way.  Media with a known length
         continues where it was; live streams have no position to return to.
-        (Taken from scyto's 2.2.0: 4537cfa, f5f0bde.)
         """
         await self._ensure_connected()
         if not self._client:
@@ -644,79 +405,24 @@ class MPDManager:
                 self._disconnect_client()
             return False
 
-    # -- Retry after a stream error -------------------------------------------
-    #
-    # When the stream cannot be opened — internet down, DNS failing, the
-    # station offline — MPD stops with an error and stays stopped; repeat
-    # does not help because MPD deliberately stops on errors.  Keep trying
-    # with backoff until it plays again.  Only an *error* stop is retried:
-    # MPD reports it in status["error"], a plain stop or pause has none.
+    WATCH_INTERVAL = 2.0  # seconds between two checks of the volume lock
 
-    PLAY_RETRY_DELAYS = (5, 10, 20, 60)  # seconds; the last one repeats
-    # 23.12.2026: 2 instead of 5 s, for the stall detection below
-    WATCH_INTERVAL = 2.0  # seconds between status checks
-
-    async def _watch_playback(self) -> None:
-        loop = asyncio.get_running_loop()
-        attempt = 0
-        next_try: float | None = None
+    async def _watch_volume_lock(self) -> None:
         failing = False
-        stall = StallDetector()
         while self._running:
             await asyncio.sleep(self.WATCH_INTERVAL)
+            if not self.volume_lock:
+                continue
             if self._process is not None and self._process.returncode is not None:
-                # The daemon exited on its own; the manager replaces this
-                # instance (sink-poll self-heal).  Nothing left to watch.
-                logger.info("[mpd:%d] daemon has exited — playback watch ends", self._port)
-                return
-            # One bad round must not end the watch: it carries the volume
-            # lock and the retry after a stream error for this speaker.
+                return  # the manager replaces this instance (sink-poll self-heal)
+            # One bad round must not end the watch
             try:
-                status = await self.get_status()
-                await self._enforce_volume_lock(status)
-                await self._update_repeat()
-                state = status.get("state")
-                still = stall.check(state, status.get("elapsed"), loop.time())
-                if still is not None:
-                    logger.warning(
-                        "[mpd:%d] stream stalled (playing, but no progress for "
-                        "%.0f s) — re-opening it", self._port, still,
-                    )
-                    await self.restart_playback()
-                if state == "play":
-                    if attempt:
-                        logger.info(
-                            "[mpd:%d] playback recovered after %d retr%s",
-                            self._port, attempt, "y" if attempt == 1 else "ies",
-                        )
-                    attempt, next_try = 0, None
-                else:
-                    error = status.get("error")
-                    if state != "stop" or not error:
-                        attempt, next_try = 0, None  # paused, stopped on purpose, or unknown
-                    else:
-                        now = loop.time()
-                        if next_try is None:
-                            delay = self.PLAY_RETRY_DELAYS[
-                                min(attempt, len(self.PLAY_RETRY_DELAYS) - 1)
-                            ]
-                            next_try = now + delay
-                            log = logger.warning if attempt == 0 else logger.info
-                            log(
-                                "[mpd:%d] playback stopped with error (%s) — retrying in %ds",
-                                self._port, error, delay,
-                            )
-                        elif now >= next_try:
-                            attempt += 1
-                            next_try = None
-                            await self._retry_play()
+                await self._enforce_volume_lock(await self.get_status())
                 failing = False
-            except asyncio.CancelledError:
-                raise
             except Exception as e:
                 # Log the first failure of a streak visibly, the rest quietly.
                 log = logger.debug if failing else logger.warning
-                log("[mpd:%d] playback watch round failed: %s", self._port, e)
+                log("[mpd:%d] volume lock check failed: %s", self._port, e)
                 failing = True
 
     async def _enforce_volume_lock(self, status: dict) -> bool:
@@ -739,18 +445,6 @@ class MPDManager:
         logger.info("[mpd:%d] volume %d%% -> %d%% (volume lock)", self._port, current, target)
         return True
 
-    async def _retry_play(self) -> None:
-        await self._ensure_connected()
-        if not self._client:
-            return
-        try:
-            await self._client.clearerror()
-            await self._client.play()
-        except Exception as e:
-            logger.debug("MPD retry play failed (port %d): %s", self._port, e)
-            if self._is_connection_error(e):
-                self._disconnect_client()
-
     async def set_volume(self, vol_pct: int) -> None:
         """Set MPD volume (0-100)."""
         await self._ensure_connected()
@@ -762,39 +456,6 @@ class MPDManager:
             logger.debug("MPD set_volume failed (port %d): %s", self._port, e)
             if self._is_connection_error(e):
                 self._disconnect_client()
-
-    async def playback_snapshot(self) -> dict | None:
-        """``{"uri", "playing", "state"}`` of the current entry, or None (nothing queued)."""
-        await self._ensure_connected()
-        if not self._client:
-            return None
-        try:
-            status = await self._client.status()
-            song = await self._client.currentsong()
-        except Exception as e:
-            if self._is_connection_error(e):
-                self._disconnect_client()
-            return None
-        uri = (song or {}).get("file")
-        if not uri:
-            return None
-        return {"uri": uri, "playing": status.get("state") == "play", "state": status.get("state")}
-
-    async def resume(self, uri: str) -> bool:
-        """Queue *uri* alone and play it (used after a restart of the daemon)."""
-        await self._ensure_connected()
-        if not self._client:
-            return False
-        try:
-            await self._client.clear()
-            await self._client.add(uri)
-            await self._client.play()
-            return True
-        except Exception as e:
-            if self._is_connection_error(e):
-                self._disconnect_client()
-            logger.warning("[mpd:%d] resuming %s failed: %s", self._port, uri, e)
-            return False
 
     async def get_status(self) -> dict:
         """Return MPD status dict."""

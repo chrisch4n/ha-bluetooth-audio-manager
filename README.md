@@ -13,8 +13,9 @@
 > [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras), an app of
 > its own that runs next to this one or next to scyto's original. That keeps this
 > branch close to upstream and easy to maintain: less to merge with every new
-> version, and a diff that shows what really differs. Moved so far (cc.42):
-> gap monitor and silence watch.
+> version, and a diff that shows what really differs. Moved so far:
+> gap monitor and silence watch (cc.42), repeat, retry and resume for radio
+> stations (cc.43).
 >
 > **Submitted upstream:** [scyto#327](https://github.com/scyto/ha-bluetooth-audio-manager/pull/327)
 > (fixes for #315–#319) and [scyto#328](https://github.com/scyto/ha-bluetooth-audio-manager/pull/328)

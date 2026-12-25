@@ -5,8 +5,7 @@ log at the default level:
 
 * the stderr reader — after which nobody drains MPD's log pipe, so MPD
   blocks on a log line once the pipe is full and hangs with a live process;
-* the playback watch — which carries the volume lock and the retry after a
-  stream error for that speaker.
+* the watch that carries the volume lock of that speaker.
 """
 
 import asyncio
@@ -20,7 +19,7 @@ try:
 except OSError as exc:  # libpulse.so.0 is absent on non-Linux dev machines
     raise unittest.SkipTest(f"libpulse not available: {exc}") from exc
 
-PLAYED = b'2026-11-10T02:20:14 player: played "http://example.invalid/stream"\n'
+LINE = b'2026-11-10T02:20:14 player: played "http://example.invalid/stream"\n'
 
 
 class ScriptedStderr:
@@ -39,38 +38,28 @@ class ScriptedStderr:
 
 
 def build():
-    m = MPDManager(address="AA:BB:CC:DD:EE:FF", port=6601, speaker_name="Speaker")
-    m._on_stream_end = MagicMock()
-    return m
+    return MPDManager(address="AA:BB:CC:DD:EE:FF", port=6601, speaker_name="Speaker")
 
 
 class StderrReaderTest(unittest.IsolatedAsyncioTestCase):
 
-    async def read(self, items):
+    async def lines(self, items):
+        """What reaches the log."""
         m = build()
         m._process = MagicMock(stderr=ScriptedStderr(items))
-        await asyncio.wait_for(m._stream_stderr(), timeout=2)
-        return m
+        with patch.object(mpd_module.logger, "info") as info:
+            await asyncio.wait_for(m._stream_stderr(), timeout=2)
+        return [call.args[-1] for call in info.call_args_list]
 
     async def test_invalid_utf8_does_not_stop_the_reader(self):
-        m = await self.read([b"curl: title \xe4\xf6\xfc \xff\n", PLAYED])
-        m._on_stream_end.assert_called_once()
+        self.assertEqual(len(await self.lines([b"curl: title \xe4\xf6\xfc \xff\n", LINE])), 2)
 
     async def test_over_long_line_is_skipped(self):
-        m = await self.read([ValueError("Separator is not found, and chunk exceed the limit"), PLAYED])
-        m._on_stream_end.assert_called_once()
+        too_long = ValueError("Separator is not found, and chunk exceed the limit")
+        self.assertEqual(await self.lines([too_long, LINE]), [LINE.decode().strip()])
 
-    async def test_error_in_line_handling_does_not_stop_the_reader(self):
-        m = build()
-        m._on_stream_end = MagicMock(side_effect=[RuntimeError("boom"), None])
-        m._process = MagicMock(stderr=ScriptedStderr([PLAYED, PLAYED]))
-        await asyncio.wait_for(m._stream_stderr(), timeout=2)
-        self.assertEqual(m._on_stream_end.call_count, 2)
-
-    async def test_ends_at_eof_and_on_a_broken_pipe(self):
-        await self.read([])  # EOF at once
-        m = await self.read([OSError("broken"), PLAYED])
-        m._on_stream_end.assert_not_called()
+    async def test_ends_at_eof(self):
+        self.assertEqual(await self.lines([]), [])
 
 
 class FakeClient:
@@ -138,7 +127,7 @@ class WatchTest(unittest.IsolatedAsyncioTestCase):
         m.get_status = get_status
         m._running = True
         with patch.object(mpd_module.asyncio, "sleep", AsyncMock()):
-            await asyncio.wait_for(m._watch_playback(), timeout=2)
+            await asyncio.wait_for(m._watch_volume_lock(), timeout=2)
         return calls["n"]
 
     async def test_one_failing_round_does_not_end_the_watch(self):
@@ -152,13 +141,60 @@ class WatchTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_watch_ends_once_the_daemon_has_exited(self):
         m = build()
+        m.volume_lock = True
         m._process = MagicMock(returncode=1)
         m._script = []
         m.get_status = AsyncMock()
         m._running = True
         with patch.object(mpd_module.asyncio, "sleep", AsyncMock()):
-            await asyncio.wait_for(m._watch_playback(), timeout=2)
+            await asyncio.wait_for(m._watch_volume_lock(), timeout=2)
         m.get_status.assert_not_called()
+
+    async def test_without_the_lock_mpd_is_not_asked(self):
+        m = build()
+        m.get_status = AsyncMock()
+        m._running, naps = True, []
+
+        async def sleep(delay):
+            naps.append(delay)
+            m._running = len(naps) < 5
+
+        with patch.object(mpd_module.asyncio, "sleep", sleep):
+            await asyncio.wait_for(m._watch_volume_lock(), timeout=2)
+        m.get_status.assert_not_called()
+
+
+class RestartPlaybackTest(unittest.IsolatedAsyncioTestCase):
+
+    def build(self, status):
+        mpd = MPDManager("AA:BB:CC:DD:EE:FF", 6600, "Box")
+        mpd._ensure_connected = AsyncMock()
+        mpd._client = MagicMock(
+            status=AsyncMock(return_value=status), stop=AsyncMock(),
+            play=AsyncMock(), seek=AsyncMock(),
+        )
+        return mpd, mpd._client
+
+    async def test_live_stream_is_stopped_and_played(self):
+        mpd, client = self.build({"state": "play", "song": "0", "elapsed": "812.4"})
+        self.assertTrue(await mpd.restart_playback())
+        client.stop.assert_awaited_once()
+        client.play.assert_awaited_once()
+        client.seek.assert_not_called()
+
+    async def test_stopped_or_paused_by_the_user_stays_that_way(self):
+        for state in ("stop", "pause"):
+            with self.subTest(state=state):
+                mpd, client = self.build({"state": state, "song": "0"})
+                self.assertFalse(await mpd.restart_playback())
+                client.play.assert_not_called()
+
+    async def test_a_file_continues_where_it_was(self):
+        mpd, client = self.build(
+            {"state": "play", "song": "0", "elapsed": "61.5", "duration": "240.0"})
+        self.assertTrue(await mpd.restart_playback())
+        client.seek.assert_awaited_once_with("0", "61.5")
+        client.play.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -100,7 +100,6 @@ class BluetoothAudioManager:
     PULSE_FAILURES_BEFORE_RECONNECT = 3  # failed polls in a row on a connection that claims to be up
     PULSE_DOWN_REPORT_INTERVAL = 300  # seconds between "still not reachable" log lines
     PULSE_RESTORE_SETTLE = 5  # seconds a returned PulseAudio gets to load its Bluetooth modules
-    PULSE_RESUME_STAGGER = 3  # seconds between resuming speakers after PulseAudio returned
     VOLUME_LOCK_MAX_RESETS = 5  # speaker-volume resets per device per minute
     SCAN_RESUME_STAGGER = 2  # seconds between stream restarts after a scan
     USER_DISCONNECT_WINDOW = 30  # seconds a user-initiated disconnect flag stays valid
@@ -1560,7 +1559,6 @@ class BluetoothAudioManager:
         self._sink_poll_task = asyncio.create_task(self._sink_poll_loop())
         self._rssi_poll_task = asyncio.create_task(self._rssi_refresh_loop())
         self._link_quality_task = asyncio.create_task(self._link_quality_loop())
-        self._playback_watch_task = asyncio.create_task(self._playback_watch_loop())
         self._bitrate_watch_task = asyncio.create_task(self._bitrate_watch_loop())
 
         logger.info("Bluetooth Audio Manager started successfully")
@@ -1572,7 +1570,6 @@ class BluetoothAudioManager:
         # Stop sink and RSSI polling
         for task in (self._sink_poll_task, self._rssi_poll_task, self._pulse_restore_task,
                      getattr(self, "_link_quality_task", None),
-                     getattr(self, "_playback_watch_task", None),
                      getattr(self, "_bitrate_watch_task", None)):
             if task and not task.done():
                 task.cancel()
@@ -1591,7 +1588,7 @@ class BluetoothAudioManager:
 
         # Stop all MPD instances
         for addr in list(self._mpd_instances):
-            await self._stop_mpd(addr, remember=True)
+            await self._stop_mpd(addr)
 
         # Stop all idle handlers (keep-alive, pending suspends, auto-disconnect)
         for addr in list(self._keepalives):
@@ -3039,42 +3036,10 @@ class BluetoothAudioManager:
                     raise
                 except Exception as e:
                     logger.warning("Audio restore for %s failed: %s", address, e)
-            await self._resume_after_pulse_return()
         except asyncio.CancelledError:
             raise
         except Exception as e:
             logger.warning("Audio restore after PulseAudio return failed: %s", e)
-
-    async def _resume_after_pulse_return(self) -> list[str]:
-        """Play again what the restart of PulseAudio paused.
-
-        When the audio service restarts, every MPD fails on its vanished
-        output and pauses itself; the stations then waited for Home
-        Assistant's watchdog (19-25 s in the test on 25.11.2026).  A daemon
-        that is paused now and has its speaker's sink back gets its station
-        again, one speaker after another.  Returns the speakers resumed.
-        """
-        resumed: list[str] = []
-        for address, mpd in list(self._mpd_instances.items()):
-            try:
-                if not mpd.is_running or not await self._sink_or_none(address):
-                    continue
-                snap = await mpd.playback_snapshot()
-                if not snap or snap.get("state") != "pause":
-                    continue
-                if resumed:
-                    await asyncio.sleep(self.PULSE_RESUME_STAGGER)
-                if await mpd.resume(snap["uri"]):
-                    resumed.append(address)
-                    logger.info(
-                        "Resumed playback on %s after PulseAudio returned (%s)",
-                        address, snap["uri"],
-                    )
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.warning("Resuming %s after PulseAudio returned failed: %s", address, _err(e))
-        return resumed
 
     async def _sink_or_none(self, address: str) -> str | None:
         """The device's PulseAudio sink name, None if absent or PA unusable."""
@@ -3405,7 +3370,7 @@ class BluetoothAudioManager:
         """
         async with self._device_lock(address):
             await self._stop_idle_handler(address)
-            await self._stop_mpd(address, remember=True, speaker_dropped=True)
+            await self._stop_mpd(address)
 
     def _on_device_connected(self, address: str) -> None:
         """Handle device connection event (D-Bus signal)."""
@@ -3648,7 +3613,7 @@ class BluetoothAudioManager:
             # an ES-BT17 could keep playing at 48 kHz — the station then ran
             # ~9 % too fast (18 Nov 2026, 97.0).  A fresh connection set up
             # by the app has always come up clean.
-            reconnected = await self._reconnect_keeping_station(address, "for 44.1 kHz")
+            reconnected = await self._reconnect_from_here(address, "for 44.1 kHz")
             fmt = await self._a2dp_transport_format(address)
             new_rate = fmt[1] if fmt else None
             logger.info("A2DP for %s now at %s Hz (reconnected: %s)", address, new_rate, reconnected)
@@ -3656,43 +3621,23 @@ class BluetoothAudioManager:
         finally:
             self._rate_fix_running.discard(address)
 
-    async def _reconnect_keeping_station(self, address: str, reason: str) -> bool:
-        """Disconnect and connect a speaker from this side; its station plays on.
+    async def _reconnect_from_here(self, address: str, reason: str) -> bool:
+        """Disconnect and connect a speaker from this side.
 
         MPD is stopped first so its stream does not wander to another
         speaker's sink while this one is briefly gone (#318).  The reconnect
-        starts a new MPD daemon with an empty queue (stopped here, so nothing
-        was noted for resuming): the station is queued again and played.  If
-        the speaker is not back yet, the station is noted so the daemon plays
-        it when the automatic reconnect brings the speaker back.
+        starts a new daemon; BT Audio Extras queues the station again there.
+        It must not see a "stop" before, which it takes for the user's.
         """
-        mpd = self._mpd_instances.get(address)
-        playing_uri = None
-        if mpd is not None and mpd.is_running:
-            try:
-                snap = await mpd.playback_snapshot()
-            except Exception:
-                snap = None
-            if snap and snap["playing"]:
-                playing_uri = snap["uri"]
-                await mpd.handle_command("Stop", "")
+        await self._stop_mpd(address)
         try:
-            reconnected = await self.force_reconnect_device(address)
+            return await self.force_reconnect_device(address)
         except Exception as e:
-            reconnected = False
             logger.warning(
                 "Reconnecting %s %s failed: %s — automatic reconnect takes over",
                 address, reason, _err(e),
             )
-        if playing_uri:
-            new_mpd = self._mpd_instances.get(address)
-            resumed = False
-            if new_mpd is not None and new_mpd.is_running:
-                resumed = await new_mpd.resume(playing_uri)
-            if not resumed:
-                self._resume_state()[address] = {"uri": playing_uri, "at": time.time()}
-                self._save_resume_state()
-        return reconnected
+            return False
 
     # -- Lowest SBC bitrate: reconnect ----------------------------------------
     #
@@ -3768,13 +3713,7 @@ class BluetoothAudioManager:
             if addr not in self._device_connect_time:
                 continue
             mpd = self._mpd_instances.get(addr)
-            snap = None
-            if mpd is not None and mpd.is_running:
-                try:
-                    snap = await mpd.playback_snapshot()
-                except Exception:
-                    snap = None
-            if not (snap and snap.get("playing")):
+            if not (mpd and mpd.is_running and (await mpd.get_status()).get("state") == "play"):
                 continue  # nothing plays: the bitrate does not matter now
             self._bitrate_reconnects[addr] = now
             since.pop(addr, None)
@@ -3784,7 +3723,7 @@ class BluetoothAudioManager:
             )
             self._bitrate_fix_running.add(addr)
             try:
-                ok = await self._reconnect_keeping_station(addr, "after the lowest bitrate")
+                ok = await self._reconnect_from_here(addr, "after the lowest bitrate")
             finally:
                 self._bitrate_fix_running.discard(addr)
             logger.info("%s reconnected after the lowest bitrate (reconnected: %s)", addr, ok)
@@ -5042,11 +4981,6 @@ class BluetoothAudioManager:
                 await self._init_mpd_volume(address, mpd, sink_name)
         except Exception as e:
             logger.warning("MPD start failed for %s: %s", address, e)
-            return
-        try:
-            await self._resume_playback(address, mpd)
-        except Exception as e:
-            logger.warning("Resuming playback on %s failed: %s", address, _err(e))
 
     async def _init_mpd_volume(
         self, address: str, mpd: "MPDManager", sink_name: str
@@ -5084,128 +5018,9 @@ class BluetoothAudioManager:
         except Exception as e:
             logger.debug("MPD volume init for %s failed: %s", address, e)
 
-    # -- Resume playback after MPD restarts --
-    #
-    # MPD cannot keep its own state file in an add-on container (MPD 0.24
-    # writes it with O_TMPFILE + linkat, which needs CAP_DAC_READ_SEARCH), so
-    # every daemon starts with an empty queue.  After an app restart or update,
-    # or when a speaker drops and comes back, the station used to wait for
-    # Home Assistant ("Radiostream permanent", 20-30 s).  The app now notes
-    # what was playing when it stops a daemon for one of those reasons and
-    # starts it again when that speaker's daemon is back.  A deliberate stop
-    # (MPD stopped, speaker forgotten, MPD switched off) is not resumed.
-
-    PLAYBACK_RESUME_FILE = "/data/playback_resume.json"
-    PLAYBACK_RESUME_MAX_AGE = 1800.0  # seconds a remembered station stays valid
-
-    def _resume_state(self) -> dict:
-        state = self.__dict__.get("_playback_resume")
-        if state is None:
-            try:
-                with open(self.PLAYBACK_RESUME_FILE) as f:
-                    state = json.load(f)
-                if not isinstance(state, dict):
-                    state = {}
-            except (OSError, ValueError):
-                state = {}
-            self._playback_resume = state
-        return state
-
-    def _save_resume_state(self) -> None:
-        try:
-            tmp = self.PLAYBACK_RESUME_FILE + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump(self._resume_state(), f)
-            os.replace(tmp, self.PLAYBACK_RESUME_FILE)
-        except OSError as e:
-            logger.debug("Could not save playback state: %s", e)
-
-    PLAYBACK_WATCH_INTERVAL = 30.0  # seconds between notes of what each MPD plays
-
-    async def _observe_playback(self, address: str, mpd, *, keep_note: bool = False) -> bool | None:
-        """Note what *mpd* plays now; True/False = playing/stopped, None = unknown.
-
-        Only a definite answer changes the note: a daemon that is already gone
-        (the container's stop signal reaches the MPD processes at the same time
-        as the app) must not erase the station noted while it was playing.
-        With *keep_note*, "paused" leaves the note alone; only a real stop
-        clears it.
-        """
-        snap = await mpd.playback_snapshot() if mpd.is_running else None
-        if snap is None:
-            return None
-        state = self._resume_state()
-        if snap["playing"]:
-            entry = state.get(address) or {}
-            if entry.get("uri") != snap["uri"] or entry.get("at") is not None:
-                state[address] = {"uri": snap["uri"], "at": None}
-                self._save_resume_state()
-        elif address in state and not (keep_note and snap.get("state") != "stop"):
-            state.pop(address, None)
-            self._save_resume_state()
-        return snap["playing"]
-
-    async def _remember_playback(self, address: str, mpd, *, speaker_dropped: bool = False) -> None:
-        """The daemon is being stopped: stamp the noted station with the time.
-
-        *speaker_dropped*: the speaker's link went down.  MPD has then already
-        failed on the vanished sink ("Failed to open audio output") and
-        paused itself — that is not a stop by anyone, so the station noted by
-        the last check is kept unless MPD reports a real stop.  23.11.2026:
-        without this, 87.5 came back after a drop but stayed silent until
-        Home Assistant started it again (24 s later both times).
-        """
-        await self._observe_playback(address, mpd, keep_note=speaker_dropped)
-        state = self._resume_state()
-        if address in state:
-            state[address]["at"] = time.time()
-            self._save_resume_state()
-
-    async def _playback_watch_loop(self) -> None:
-        while True:
-            try:
-                await asyncio.sleep(self.PLAYBACK_WATCH_INTERVAL)
-                for address, mpd in list(self._mpd_instances.items()):
-                    await self._observe_playback(address, mpd)
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.debug("Playback watch: %s", _err(e))
-
-    async def _resume_playback(self, address: str, mpd) -> bool:
-        state = self._resume_state()
-        entry = state.pop(address, None)
-        if entry is None:
-            return False
-        self._save_resume_state()
-        # "at" is None when the app was stopped before it could stamp the
-        # entry (MPD already gone, or the app was killed): the note is from
-        # the last check, at most PLAYBACK_WATCH_INTERVAL before the stop.
-        at = entry.get("at")
-        age = 0.0 if at is None else time.time() - float(at)
-        uri = entry.get("uri")
-        if not uri or age > self.PLAYBACK_RESUME_MAX_AGE:
-            return False
-        if (await mpd.get_status()).get("state") == "play":
-            return False  # someone already started it
-        if await mpd.resume(uri):
-            logger.info("Resumed playback on %s (%s, stopped %.0f s ago)", address, uri, age)
-            return True
-        return False
-
-    async def _stop_mpd(self, address: str, *, remember: bool = False,
-                        speaker_dropped: bool = False) -> None:
-        """Stop the MPD instance for a specific device (keeps port assigned).
-
-        With *remember*, a station that is playing is noted and started again
-        when the speaker's daemon is back (app restart, speaker drop).
-        """
+    async def _stop_mpd(self, address: str) -> None:
+        """Stop the MPD instance for a specific device (keeps port assigned)."""
         mpd = self._mpd_instances.pop(address, None)
-        if mpd and remember:
-            try:
-                await self._remember_playback(address, mpd, speaker_dropped=speaker_dropped)
-            except Exception as e:
-                logger.debug("Could not note playback of %s: %s", address, e)
         if mpd:
             # Unconditional: a daemon that already exited still leaves a
             # connected client and a stderr reader task behind.

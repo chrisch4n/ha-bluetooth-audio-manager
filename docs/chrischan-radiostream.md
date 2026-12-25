@@ -53,7 +53,9 @@ das Einspielen.
 > [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras) um. So
 > bleibt der Branch nah an scytos Original und leichter zu pflegen: Bei jeder
 > neuen Version ist weniger zusammenzuführen, und die Unterschiede bleiben
-> überschaubar. Umgezogen sind bisher Gap-Monitor und Stille-Wächter (cc.42).
+> überschaubar. Umgezogen sind bisher Gap-Monitor und Stille-Wächter
+> (cc.42) sowie Wiederholen, Neustart nach Fehlern, Neuöffnen hängender Streams
+> und Fortsetzen des Senders (cc.43).
 
 - Installiert als lokal gebautes Add-on `1b3a7c56_bluetooth_audio_manager`
   aus diesem Branch, Version `2.1.0-cc.23`. Das ursprüngliche scyto-Add-on
@@ -648,17 +650,12 @@ nicht nachgewiesen.
 
 **Add-on**
 
-- **Fortsetzen nach Neustart (seit cc.25).** MPD kann im Add-on-Container
-  keine eigene Zustandsdatei schreiben (MPD 0.24 braucht dafür
-  `CAP_DAC_READ_SEARCH`), jeder neue MPD startet mit leerer Warteschlange.
-  Das Add-on merkt sich deshalb beim Beenden eines MPD (Add-on-Neustart oder
-  -Update, Box-Abbruch) den laufenden Sender in `/data/playback_resume.json`
-  und startet ihn wieder, sobald der MPD dieser Box läuft (höchstens 30 Min
-  alt; nicht nach Stopp, Vergessen oder MPD aus). Seit cc.28 notiert das
-  Add-on den laufenden Sender zusätzlich alle 30 s, weil ein MPD beim
-  Container-Stopp schon beendet sein kann, bevor das Add-on nachsieht.
-  Vorher übernahm das „Radiostream permanent" nach ~20–30 s; es bleibt als
-  Rückfallebene.
+- **Fortsetzen nach Neustart.** MPD kann im Add-on-Container keine eigene
+  Zustandsdatei schreiben (MPD 0.24 braucht dafür `CAP_DAC_READ_SEARCH`),
+  jeder neue MPD startet mit leerer Warteschlange. Den zuletzt gespielten
+  Sender setzt seit cc.43 der Stream-Helfer der App BT Audio Extras fort
+  (vorher das Add-on selbst). „Radiostream permanent" bleibt nach ~20–30 s
+  als Rückfallebene.
 - **Anzeigenamen:** Der MPD-Ausgabename übernimmt einen geänderten Namen erst
   beim nächsten Start von MPD. *Clear all devices* löscht die Namen.
 - **Sperr-Wert:** Ein Wert für alle gesperrten Boxen, kein Wert pro Box. Er
