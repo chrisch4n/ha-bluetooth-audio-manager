@@ -166,6 +166,13 @@ rest_command:
     url: "http://fce6d404-bt-audio-extras:8099/api/diagnostics/gap-monitor"
     method: get
 
+  # Stille-Waechter der App BT Audio Extras (ab 0.2.0), genutzt in radiostream_ueberwachung.yaml fuer das
+  # Attribut stumm. Angelegt 25.12.2026 von Claude auf Wunsch des Nutzers. silent_speakers hat dieselben
+  # Felder wie im Fork; state = standby heisst: der Fork wacht noch selbst, die Liste ist dann leer.
+  bt_audio_silence_watch:
+    url: "http://fce6d404-bt-audio-extras:8099/api/diagnostics/silence-watch"
+    method: get
+
 #   bt_audio_debug_avrcp_cycle:
 #     url: "http://1b3a7c56-bluetooth-audio-manager:8099/api/debug/avrcp-cycle"
 #     method: post

@@ -52,10 +52,15 @@ template:
       - action: rest_command.bt_audio_pulse_bluetooth
         response_variable: pb
         continue_on_error: true
+      # 25.12.2026 Claude, auf Wunsch des Nutzers: stumm liest zusaetzlich den Stille-Waechter der App
+      # BT Audio Extras. Es wacht immer nur einer der beiden, der andere liefert eine leere Liste.
+      - action: rest_command.bt_audio_silence_watch
+        response_variable: sw
+        continue_on_error: true
       - variables:
           sinks: "{{ pb.content.sinks if (pb is defined and pb.status == 200 and pb.content is mapping) else [] }}"
           macs: "{{ states('input_text.radiostream_address_map') | from_json(default={}) }}"
-          stille: "{{ pb.content.silent_speakers if (pb is defined and pb.status == 200 and pb.content is mapping and pb.content.silent_speakers is defined) else [] }}"
+          stille: "{{ (pb.content.silent_speakers if (pb is defined and pb.status == 200 and pb.content is mapping and pb.content.silent_speakers is defined) else []) + (sw.content.silent_speakers if (sw is defined and sw.status == 200 and sw.content is mapping and sw.content.silent_speakers is defined) else []) }}"
     binary_sensor:
       - name: "Radiostream 87.5 Bitrate unten"
         unique_id: radiostream_87_5_bitrate_unten

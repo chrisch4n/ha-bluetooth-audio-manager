@@ -1562,7 +1562,6 @@ class BluetoothAudioManager:
         self._link_quality_task = asyncio.create_task(self._link_quality_loop())
         self._playback_watch_task = asyncio.create_task(self._playback_watch_loop())
         self._bitrate_watch_task = asyncio.create_task(self._bitrate_watch_loop())
-        self._silence_watch_task = asyncio.create_task(self._silence_watch_loop())
 
         logger.info("Bluetooth Audio Manager started successfully")
 
@@ -1574,8 +1573,7 @@ class BluetoothAudioManager:
         for task in (self._sink_poll_task, self._rssi_poll_task, self._pulse_restore_task,
                      getattr(self, "_link_quality_task", None),
                      getattr(self, "_playback_watch_task", None),
-                     getattr(self, "_bitrate_watch_task", None),
-                     getattr(self, "_silence_watch_task", None)):
+                     getattr(self, "_bitrate_watch_task", None)):
             if task and not task.done():
                 task.cancel()
                 try:
@@ -3717,134 +3715,6 @@ class BluetoothAudioManager:
             return None
         mac = parts[1].replace("_", ":").upper()
         return mac if len(mac) == 17 else None
-
-    # -- Silence watch ---------------------------------------------------
-    # Test 25.11.2026: an MPD stream muted in PulseAudio left its speaker
-    # silent for 5 minutes while Home Assistant showed "playing" with a
-    # running position - nothing noticed it.  Every SILENCE_CHECK_INTERVAL
-    # the app records one second of each playing speaker's sink monitor.
-    # Silence (no sample louder than SILENCE_PEAK_MAX, about -54 dBFS)
-    # SILENCE_CHECKS_BEFORE_ACTION times in a row - radio never stays that
-    # quiet for a whole second twice 15 s apart - re-opens that MPD
-    # stream, at most once per SILENCE_REOPEN_COOLDOWN, and lists the
-    # speaker in /api/diagnostics/pulse-bluetooth (``silent_speakers``) until
-    # there is sound again.  cc.34/35 counted only |sample| <= 2: a "silent"
-    # MP3 decodes to faint noise and was taken for sound.
-
-    # 10.12.2026: 15 instead of 20 s (25 % shorter until the re-open,
-    # about 15-30 s of silence instead of 20-40 s).
-    SILENCE_CHECK_INTERVAL = 15.0  # seconds between checks
-    SILENCE_SAMPLE_SECONDS = 1.0  # seconds recorded per speaker and check
-    SILENCE_PEAK_MAX = 64  # largest |sample| that still counts as silence (about -54 dBFS)
-    # 01.12.2026: 2 instead of 3 (about 30 s instead of 46 s of silence
-    # before the re-open); a radio station is never silent that long.
-    SILENCE_CHECKS_BEFORE_ACTION = 2  # silent checks in a row before acting
-    # 23.12.2026: 120 instead of 600 s; a speaker that is still silent then is
-    # re-opened again (before, only the second check in a row could do it).
-    SILENCE_REOPEN_COOLDOWN = 120.0  # seconds between two re-opens per speaker
-
-    def _silence_state(self) -> dict:
-        return self.__dict__.setdefault("_silence", {})
-
-    def _silence_reopened(self) -> dict:
-        return self.__dict__.setdefault("_silence_reopened_at", {})
-
-    def _silence_peaks(self) -> dict:
-        return self.__dict__.setdefault("_silence_last_peak", {})
-
-    def silence_watch_status(self) -> dict:
-        """Threshold and the last peak (0-32767) measured per playing speaker."""
-        return {
-            "peak_max": self.SILENCE_PEAK_MAX,
-            "last_peak": {a: p for a, p in sorted(self._silence_peaks().items())
-                          if a in self._mpd_instances},
-        }
-
-    async def _silence_watch_loop(self) -> None:
-        while True:
-            try:
-                await asyncio.sleep(self.SILENCE_CHECK_INTERVAL)
-                await self.check_silence()
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.debug("Silence watch: %s", _err(e))
-
-    async def check_silence(self) -> list[str]:
-        """One round of the silence watch; returns the speakers re-opened."""
-        from .audio.silence_watch import monitor_peak
-
-        state = self._silence_state()
-        if not self.pulse:
-            return []
-        reopened: list[str] = []
-        for address, mpd in list(self._mpd_instances.items()):
-            if not mpd.is_running:
-                state.pop(address, None)
-                continue
-            try:
-                playback = (await mpd.get_status()).get("state")
-            except Exception:
-                continue
-            if playback != "play":
-                if playback in ("stop", "pause"):
-                    state.pop(address, None)  # stopped on purpose is not "silent"
-                continue
-            sink = await self._sink_or_none(address)
-            if not sink:
-                continue
-            peak = await asyncio.to_thread(monitor_peak, sink, self.SILENCE_SAMPLE_SECONDS)
-            if peak is None:
-                continue  # no verdict: keep whatever was counted
-            self._silence_peaks()[address] = peak
-            entry = state.get(address)
-            if peak > self.SILENCE_PEAK_MAX:
-                if entry and entry["checks"] >= self.SILENCE_CHECKS_BEFORE_ACTION:
-                    logger.warning(
-                        "Sound is back on %s after about %.0f s of silence",
-                        address, time.time() - entry["since"],
-                    )
-                state.pop(address, None)
-                continue
-            now = time.time()
-            if entry is None:
-                entry = state[address] = {"since": now, "checks": 0}
-            entry["checks"] += 1
-            entry["sink"] = sink
-            if entry["checks"] < self.SILENCE_CHECKS_BEFORE_ACTION:
-                continue
-            if entry["checks"] == self.SILENCE_CHECKS_BEFORE_ACTION:
-                logger.warning(
-                    "%s plays digital silence for about %.0f s while MPD is playing",
-                    address, now - entry["since"],
-                )
-            last = self._silence_reopened().get(address)
-            if last is not None and now - last < self.SILENCE_REOPEN_COOLDOWN:
-                continue
-            self._silence_reopened()[address] = now
-            if await mpd.restart_playback():
-                entry["reopened_at"] = now
-                reopened.append(address)
-                logger.warning("Re-opened the MPD stream for %s because it was silent", address)
-        for address in list(state):
-            if address not in self._mpd_instances:
-                state.pop(address, None)
-        return reopened
-
-    def silent_speakers(self) -> list[dict]:
-        """Speakers whose MPD plays digital silence (silence watch)."""
-        now = time.time()
-        return [
-            {
-                "address": address,
-                "sink": entry.get("sink"),
-                "since": round(entry["since"], 1),
-                "seconds": round(now - entry["since"]),
-                "reopened_at": entry.get("reopened_at"),
-            }
-            for address, entry in sorted(self._silence_state().items())
-            if entry["checks"] >= self.SILENCE_CHECKS_BEFORE_ACTION
-        ]
 
     async def _bitrate_watch_loop(self) -> None:
         while True:

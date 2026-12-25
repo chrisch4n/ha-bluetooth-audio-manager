@@ -134,8 +134,8 @@
 >   connection. MPD then waits for ever: it reports *playing*, its position
 >   stands still and the speaker is silent. Since cc.40 the app watches the
 >   position every 2 s and re-opens a stream that has stood still for 3 s
->   (about 5 s of silence in tests, before 20–40 s until the silence watch
->   stepped in). A stream that has not started yet gets 15 s, then 30 and
+>   (about 5 s of silence in tests, 20–40 s if only the silence watch
+>   steps in). A stream that has not started yet gets 15 s, then 30 and
 >   60 s: after such a drop the server can need several seconds.
 > - **Reconnecting a speaker** — since cc.40 the search for the speaker's
 >   AVRCP player no longer holds up the audio (4 s per connect). It is skipped
@@ -179,16 +179,9 @@
 >   stations that the restart paused play again right after (one speaker
 >   every 3 s); tested 25 Nov 2026: reconnected after 2 s, before cc.34
 >   the stations waited 19–25 s for Home Assistant.
-> - **Silence watch** — every 15 s (20 s before cc.38) the app records one second of each
->   playing speaker's PulseAudio monitor. Two silent samples in a row (no
->   sample above about −54 dBFS; radio is never that quiet for a whole second
->   twice 15 s apart; three before cc.37) re-open that MPD stream (at most once per 2
->   minutes, 10 before cc.40), and the speaker is listed in `silent_speakers` of
->   `GET /api/diagnostics/pulse-bluetooth` until there is sound again or it is stopped;
->   `silence_watch` there shows the threshold and the last peak per speaker
->   (since cc.36; cc.34/35 only counted exact zeros, and a "silent" MP3 decodes
->   to faint noise). Before, a speaker could stay silent while
->   Home Assistant showed *playing* with a running position.
+> - **Silent speakers** — a speaker that plays according to MPD but outputs only
+>   silence is looked after by the silence watch of [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras),
+>   an app of its own next to this one (built in here before cc.42).
 > - **Configured adapter missing at startup** — the app waits for the
 >   adapter configured by MAC instead of binding to the first powered one
 >   (which on a host with two adapters is usually Home Assistant's own, and

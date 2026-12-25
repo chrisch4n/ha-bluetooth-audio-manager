@@ -3,7 +3,7 @@
 Gepatchter Build von scyto's Add-on, Zweig `chrischan`. Neueste Version oben.
 
 ## Nächste Version
-- Entfernt: der Gap-Monitor (`/api/diagnostics/gap-monitor`). Er liegt jetzt in der eigenen App [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras), damit dieser Build weniger von scytos Code abweicht. Der Stille-Wächter bleibt unverändert.
+- Entfernt: der Gap-Monitor (`/api/diagnostics/gap-monitor`) und der Stille-Wächter (`silent_speakers` und `silence_watch` in `/api/diagnostics/pulse-bluetooth`). Beide liegen jetzt in der eigenen App [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras), damit dieser Build weniger von scytos Code abweicht. Ohne diese App (ab 0.2.0) öffnet niemand mehr eine Box neu, die laut MPD spielt, aber nur Stille ausgibt.
 
 ## 2.1.0-cc.41 – 24.12.2026
 - Wiederholen gilt nur noch für Live-Streams: Das Add-on schaltet es ein, wenn ein Stream ohne bekannte Länge 30 s gespielt hat, und sofort wieder aus, wenn etwas anderes in die Warteschlange kommt. Vorher war es immer an, und eine Ansage oder ein Klingelton über den MPD-Player begann von vorn, bis etwas sie stoppte. Ein selbst eingestelltes Wiederholen bleibt unberührt.
