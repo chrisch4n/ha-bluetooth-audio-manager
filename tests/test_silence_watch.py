@@ -8,7 +8,7 @@ noticed.  The app now samples each playing speaker's sink monitor.
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bt_audio_manager.audio import gap_monitor
+from bt_audio_manager.audio import silence_watch
 from bt_audio_manager.manager import BluetoothAudioManager
 
 A = "41:42:00:00:08:75"
@@ -22,7 +22,7 @@ def build(peaks):
     mpd.get_status = AsyncMock(return_value={"state": "play"})
     m._mpd_instances = {A: mpd}
     it = iter(peaks)
-    patcher = patch.object(gap_monitor, "monitor_peak", lambda sink, seconds: next(it))
+    patcher = patch.object(silence_watch, "monitor_peak", lambda sink, seconds: next(it))
     return m, mpd, patcher
 
 
@@ -119,36 +119,15 @@ class SilenceWatchTest(unittest.IsolatedAsyncioTestCase):
 class PeakTest(unittest.TestCase):
 
     def test_peak_of_silence_and_sound(self):
-        self.assertEqual(gap_monitor.peak_of(b"\x00\x00" * 100), 0)
-        self.assertEqual(gap_monitor.peak_of(b"\x10\x00\xf0\xff"), 16)  # 16 and -16
-        self.assertEqual(gap_monitor.peak_of(b""), 0)
+        self.assertEqual(silence_watch.peak_of(b"\x00\x00" * 100), 0)
+        self.assertEqual(silence_watch.peak_of(b"\x10\x00\xf0\xff"), 16)  # 16 and -16
+        self.assertEqual(silence_watch.peak_of(b""), 0)
 
     def test_recorder_command(self):
-        cmd = gap_monitor.parec_command(SINK, "x")
+        cmd = silence_watch.parec_command(SINK, "x")
         self.assertIn(f"--device={SINK}.monitor", cmd)
         # cc.34: the add-on's parec exits at once on --no-move
         self.assertNotIn("--no-move", cmd)
-
-
-class GapMonitorRestartTest(unittest.TestCase):
-    """25.11.2026: the recorder of a dropped speaker followed onto another
-    speaker's monitor and reported that speaker twice."""
-
-    def test_recording_starts_again_after_the_sink_vanished(self):
-        mon = gap_monitor.GapMonitor([SINK], minutes=1)
-        calls = []
-
-        def once(sink):
-            calls.append(sink)
-            if len(calls) == 3:
-                mon._stopping = True
-                return False
-            return True  # ended early: sink gone
-        mon._read_once = once
-        with patch.object(gap_monitor, "RESTART_DELAY_S", 0):
-            mon._read_blocking(SINK)
-        self.assertEqual(len(calls), 3)
-        self.assertEqual(mon.restarts[SINK], 2)
 
 
 if __name__ == "__main__":

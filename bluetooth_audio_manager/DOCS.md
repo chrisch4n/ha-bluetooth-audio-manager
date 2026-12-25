@@ -208,17 +208,8 @@
 >   PulseAudio logs `Skipping N us ... in audio stream` when a Bluetooth link
 >   did not take audio in time. Note: on HAOS the audio plugin's
 >   PulseAudio does not write to the journal, so this usually stays empty.
-> - `POST /api/diagnostics/gap-monitor {"minutes": 10}` (result:
->   `GET /api/diagnostics/gap-monitor`) — records each speaker's PulseAudio
->   monitor and logs every ≥30 ms stretch of digital silence
->   (`Audio gap before Bluetooth: ...`, audio already missing before
->   Bluetooth) and every ≥60 ms pause of PulseAudio's Bluetooth output
->   (`Bluetooth output stalled: ...`, the link/adapter/USB stopped taking
->   data). `stall_clusters` groups stalls that hit several speakers at once
->   (shared path) and gives the spacing between them. A recorder whose sink
->   vanished starts again when the sink is back (`restarts`, since cc.35).
->   While a speaker is gone, PulseAudio moves its recorder onto the default
->   sink's monitor, so its entries can repeat another speaker's.
+> - Dropouts are measured by the gap monitor of [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras),
+>   an app of its own next to this one.
 >
 > Known limitations of this build:
 >
@@ -241,7 +232,7 @@
 > - Signal strength is only measured during a scan, and a scan disturbs
 >   running streams on the same adapter.
 > - On HAOS the audio plugin's PulseAudio log is not available (see
->   Diagnostics); use the gap monitor.
+>   Diagnostics); use the gap monitor of BT Audio Extras.
 >
 > Built locally by the Supervisor from this repository; no prebuilt image.
 

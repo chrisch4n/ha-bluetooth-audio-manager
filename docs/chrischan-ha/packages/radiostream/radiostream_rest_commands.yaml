@@ -154,14 +154,16 @@ rest_command:
   # Nutzers, genutzt von script.radiostream_aussetzer_diagnose. Start mit minutes (0.5-60, Standard 10);
   # Status/Ergebnis: events_per_sink (silence = Ton fehlte schon vor Bluetooth, stall = Bluetooth-Ausgang
   # stockte) und stall_clusters (gleichzeitig auf mehreren Boxen = gemeinsamer Stick/USB-Weg).
+  # 25.12.2026 Claude, auf Wunsch des Nutzers: beide Befehle gehen jetzt an das eigene Add-on
+  # BT Audio Extras (fce6d404-bt-audio-extras) statt an den Fork. Felder und Antworten sind gleich.
   bt_audio_gap_monitor_start:
-    url: "http://1b3a7c56-bluetooth-audio-manager:8099/api/diagnostics/gap-monitor"
+    url: "http://fce6d404-bt-audio-extras:8099/api/diagnostics/gap-monitor"
     method: post
     content_type: "application/json"
     payload: '{"minutes": {{ minutes | default(10) | float }}}'
 
   bt_audio_gap_monitor_status:
-    url: "http://1b3a7c56-bluetooth-audio-manager:8099/api/diagnostics/gap-monitor"
+    url: "http://fce6d404-bt-audio-extras:8099/api/diagnostics/gap-monitor"
     method: get
 
 #   bt_audio_debug_avrcp_cycle:

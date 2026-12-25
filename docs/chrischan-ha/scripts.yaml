@@ -996,15 +996,16 @@ radiostream_reparieren_light:
 radiostream_aussetzer_diagnose:
   alias: Radiostream Aussetzer-Diagnose
   icon: m3o:monitor-heart
-  description: '21.11.2026 (Claude, auf Wunsch des Nutzers): Misst mit dem Gap-Monitor des Add-ons
-    (rest_command.bt_audio_gap_monitor_start/_status, Paket radiostream_rest_commands.yaml)
+  description: '21.11.2026 (Claude, auf Wunsch des Nutzers): Misst mit dem Gap-Monitor der App
+    BT Audio Extras (rest_command.bt_audio_gap_monitor_start/_status, Paket radiostream_rest_commands.yaml)
     fuer einige Minuten jede Box und schickt das Ergebnis als Push (tag radiostream_diagnose).
     Stockungen = der Bluetooth-Ausgang kam nicht hinterher (Verbindung, Stick, USB); Stille
     = der Ton fehlte schon vor Bluetooth (Stream, MPD); gleichzeitig auf mehreren Boxen = gemeinsamer
     Stick/USB-Weg. Die Streams laufen dabei normal weiter. [21.11.2026 Claude, auf Wunsch des
     Nutzers: Push nur an das eigene Handy (geraet_4); Boxen aus input_text.radiostream_address_map.
     02.12.2026 Claude, auf Wunsch des Nutzers: Paket-Verweis nach Aufteilung von radiostream.yaml
-    angepasst.]'
+    angepasst. 25.12.2026 Claude, auf Wunsch des Nutzers: Gap-Monitor aus dem Fork in die App
+    BT Audio Extras umgezogen; Push auch dann, wenn die App gar nicht antwortet.]'
   fields:
     minuten:
       name: Minuten
@@ -1027,15 +1028,15 @@ radiostream_aussetzer_diagnose:
     continue_on_error: true
   - if:
     - condition: template
-      value_template: '{{ (start.status | default(0)) != 200 }}'
+      value_template: '{{ (start | default({})).status | default(0) != 200 }}'
     then:
     - action: notify.mobile_app_geraet_4
       continue_on_error: true
       data:
         title: 'Radiostream: Aussetzer-Diagnose nicht gestartet'
-        message: 'Das Add-on hat die Messung abgelehnt (HTTP {{ start.status | default(''-'')
-          }}): {{ (start.content.error if start.content is mapping else start.content) | default(''keine
-          Antwort'') }}'
+        message: '{% set s = start | default({}) %}BT Audio Extras hat die Messung nicht gestartet
+          (HTTP {{ s.status | default(''-'') }}): {{ (s.content.error if s.content is mapping
+          else s.content) | default(''keine Antwort, läuft die App?'', true) }}'
         data:
           tag: radiostream_diagnose
     - stop: Gap-Monitor nicht gestartet
@@ -1046,21 +1047,21 @@ radiostream_aussetzer_diagnose:
     response_variable: res
     continue_on_error: true
   - variables:
-      text: '{% set am = states(''input_text.radiostream_address_map'') | from_json(default={})
-        %}{% set c = res.content if (res.status | default(0)) == 200 and res.content is mapping
-        else {} %}{% set eps = c.events_per_sink | default({}) %}{% set ns = namespace(t=[])
+      text: '{% set r = res | default({}) %}{% if r.status | default(0) == 200 %}{% set am = states(''input_text.radiostream_address_map'')
+        | from_json(default={}) %}{% set c = r.content if r.content is mapping else {} %}{%
+        set eps = c.events_per_sink | default({}) %}{% set ns = namespace(t=[])
         %}{% for p in am.keys() | sort %}{% set l = p | replace(''_'', ''.'') %}{% set e = eps.get(''bluez_sink.''
         ~ (am.get(p, '''') | replace('':'', ''_'')) ~ ''.a2dp_sink'') %}{% set ns.t = ns.t +
         [l ~ '': '' ~ ((e.stall ~ '' Stockungen, '' ~ e.silence ~ '' x Stille'') if e else ''nicht
         gemessen'')] %}{% endfor %}{% set gemeinsam = c.stall_clusters | default([]) | map(attribute=''sinks'')
         | map(''count'') | select(''ge'', 2) | list | count %}{{ ns.t | join('' · '') }}{{ (''
         · '' ~ gemeinsam ~ '' x auf mehreren Boxen gleichzeitig (Stick/USB)'') if gemeinsam
-        else '''' }}'
+        else '''' }}{% endif %}'
   - action: notify.mobile_app_geraet_4
     continue_on_error: true
     data:
       title: 'Radiostream: Aussetzer-Diagnose ({{ minuten }} Min)'
-      message: '{{ text if text else ''Kein Ergebnis vom Add-on (HTTP '' ~ (res.status | default(''-''))
-        ~ '')'' }}'
+      message: '{{ text if text else ''Kein Ergebnis von BT Audio Extras (HTTP '' ~ ((res
+        | default({})).status | default(''-'')) ~ '')'' }}'
       data:
         tag: radiostream_diagnose

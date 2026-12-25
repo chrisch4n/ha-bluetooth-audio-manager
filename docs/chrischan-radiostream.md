@@ -330,7 +330,7 @@ Meldung „bitte manuell prüfen" nach 40.
 | `radiostream_mpd_sicherstellen` | Startet einen fehlenden MPD-Dienst einer verbundenen Box. |
 | `radiostream_notfall_forget_pair` | Box entfernen, neu pairen, MPD zuweisen. Feld `player` (87_5/97_0/105_9) statt `address`/`mpd_port` – MAC und Port kommen dann aus den zentralen Maps (seit 19.11.2026). Koppelt am Stick der Box (`input_text.radiostream_stick_map` → `radiostream_stick_mac_map`, `rest_command.bt_audio_pair_device` mit `adapter`, Timeout 60 s); vorher landete eine vergessene Box immer am Hauptadapter. |
 | `radiostream_power_toggle` | An/Aus pro Box (Steckdose `switch.dose_bt_<p>` und Aktiv-Schalter `input_boolean.radiostream_<p>_aktiv`, seit 25.11.2026 nach Namensmuster). |
-| `radiostream_aussetzer_diagnose` (seit 21.11.2026) | Gap-Monitor des Add-ons für einige Minuten (Feld `minuten`, Standard 10), Ergebnis als Push nur an das eigene Handy (Tag `radiostream_diagnose`): je Box Stockungen am Bluetooth-Ausgang und Stille im Stream, dazu wie oft mehrere Boxen gleichzeitig stockten (Stick/USB). Button in *Reparatur → Status*. |
+| `radiostream_aussetzer_diagnose` (seit 21.11.2026) | Gap-Monitor für einige Minuten (seit 25.12.2026 in der eigenen App [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras), vorher im Add-on; Feld `minuten`, Standard 10), Ergebnis als Push nur an das eigene Handy (Tag `radiostream_diagnose`): je Box Stockungen am Bluetooth-Ausgang und Stille im Stream, dazu wie oft mehrere Boxen gleichzeitig stockten (Stick/USB). Button in *Reparatur → Status*. |
 | `radiostream_preset_abspielen` | Preset auf eine Box legen. |
 
 Konvention: Ein Skript ruft ein anderes immer mit `script.turn_on` +
@@ -353,7 +353,8 @@ siehe `radiostream_stick_zuruecksetzen`). `bt_audio_put_settings` nimmt
 `confirm_unpair` – das Add-on verlangt es seit cc.24 bei `clean: true`; den Wert
 (Anzahl der Boxen) liefert `bt_audio_set_adapter_impact`. Neu am 21.11.2026:
 `bt_audio_pulse_bluetooth` (Bitrate je Box, für den Bitrate-Wächter) und
-`bt_audio_gap_monitor_start` / `_status` (Aussetzer-Diagnose).
+`bt_audio_gap_monitor_start` / `_status` (Aussetzer-Diagnose; seit 25.12.2026 an die
+App BT Audio Extras, Hostname `fce6d404-bt-audio-extras`).
 
 ### Bitrate-Wächter
 
@@ -572,8 +573,8 @@ nicht nachgewiesen.
   Doppelzugriff durch HA, Prozessorlast und USB-Fehler waren es nicht. Nach
   dem Absturz liefen 97.0 und 105.9 sofort wieder sauber; 87.5 und vorher
   105.9 nahmen bis zu einem Steckdosen-Zyklus keine Verbindung mehr an. Die
-  Messung dafür ist der Gap-Monitor des Add-ons
-  (`POST /api/diagnostics/gap-monitor`).
+  Messung dafür ist der Gap-Monitor (`POST /api/diagnostics/gap-monitor`,
+  seit 25.12.2026 in der App BT Audio Extras).
   Am 13.11.2026 kippte der Stick erneut – diesmal direkt nach einem
   Steckdosen-Zyklus aller Boxen, als sich alle drei fast gleichzeitig neu
   verbanden: `link tx timeout, killing stalled connection`, Pakete für
@@ -636,7 +637,7 @@ nicht nachgewiesen.
   Idealbereichs von typisch −56 dBm entspricht −22 dB etwa −78 dBm, rund
   10 dB über der Empfindlichkeit; Schwankungen von 2–4 dB sind normal.
 - **Keine PulseAudio-Logs.** Das Audio-Plugin von HAOS schreibt nicht ins
-  Journal; Aussetzer lassen sich nur mit dem Gap-Monitor des Add-ons messen.
+  Journal; Aussetzer lassen sich nur mit dem Gap-Monitor der App BT Audio Extras messen.
 
 **Add-on**
 
