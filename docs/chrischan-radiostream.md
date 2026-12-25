@@ -1,4 +1,4 @@
-# Radiostream-Setup mit diesem Fork (Stand 14.11.2026)
+# Radiostream-Setup mit diesem Fork (Stand 14.11.2026, Versionen und Ausgliederung 25.12.2026)
 
 Dieses Dokument beschreibt die Installation, für die der Branch `chrischan`
 gepflegt wird: drei Internetradio-Streams, die rund um die Uhr über Bluetooth
@@ -58,7 +58,8 @@ das Einspielen.
 > und Fortsetzen des Senders (cc.43).
 
 - Installiert als lokal gebautes Add-on `1b3a7c56_bluetooth_audio_manager`
-  aus diesem Branch, Version `2.1.0-cc.23`. Das ursprüngliche scyto-Add-on
+  aus diesem Branch, Version `2.1.0-cc.43` (25.12.2026), daneben die App
+  BT Audio Extras ab 0.4.0. Das ursprüngliche scyto-Add-on
   (`d4261985`) wurde am 06.11.2026 deinstalliert; sein Repository ist noch
   eingetragen, falls ein Rückweg nötig ist.
 - **App Settings:** Adapter = Realtek-MAC, Auto-Reconnect an,
@@ -109,6 +110,13 @@ das Einspielen.
 | cc.34 | 25.11. | Aus dem Belastungstest vom 25.11.: Fällt eine Box weg, wird ihr Stream stummgeschaltet, sobald PulseAudio ihn auf die Standard-Senke (eine andere Box) schiebt – vorher lief ihr Sender dort ~2 s mit; ein MPD-Stream auf der eigenen Box bleibt nie stumm. Nach einem Neustart des Audio-Dienstes setzt das Add-on die pausierten Sender selbst fort (vorher 19–25 s, bis HA sie startete). Stille-Wächter: alle 20 s 1 s vom Monitor jeder spielenden Box; dreimal hintereinander digitale Stille → Stream neu öffnen (höchstens alle 10 Min), Box in `silent_speakers` von `pulse-bluetooth`. Gap-Monitor: ein abgebrochener Messstrom startet neu, wenn die Box zurück ist. |
 | cc.35 | 25.11. | Korrektur zu cc.34: `parec` im Add-on kennt `--no-move` nicht und brach sofort ab – Stille-Wächter und Gap-Monitor zeichneten nichts auf. Option entfernt; dass der Messstrom einer weggefallenen Box auf eine andere Box wandert, bleibt eine bekannte Grenze des Gap-Monitors. |
 | cc.36 | 25.11. | Stille-Wächter: Stille heißt jetzt kein Sample über ca. −54 dBFS (vorher nur ±2) – beim Test spielte eine „stille“ MP3-Datei leises Rauschen und galt als Ton. `pulse-bluetooth` zeigt unter `silence_watch` Schwelle und letzten Spitzenwert je Box. |
+| cc.37 | 01.12. | Stille-Wächter greift nach zwei statt drei stillen Messungen ein (etwa 30 statt 46 s). Anlass: 97.0 war am 30.11. etwa 70 s stumm. |
+| cc.38 | 10.12. | Stille-Wächter misst alle 15 statt alle 20 s; Stille-Aussetzer dauern dadurch etwa 37 statt 47 s. |
+| cc.39 | 15.12. | Scheitert das Neuverbinden nach 5 Minuten niedrigster Bitrate, setzt das Add-on den Stick dieser Box sofort zurück. Anlass: 105.9 war am 11.12. 15 Minuten still. |
+| cc.40 | 23.12. | Hängende Streams (MPD meldet *spielt*, die Position steht 3 s) werden neu geöffnet. Neuverbinden rund 4 s schneller, weil die Suche nach dem AVRCP-Player es nicht mehr aufhält. Stick-Reset verbindet die Boxen auch nach einem Fehler weiter. MPD 0.24.20 aus Alpine 3.24. |
+| cc.41 | 24.12. | Wiederholen nur noch für Live-Streams; Ansagen und Klingeltöne laufen einmal statt in Schleife. |
+| cc.42 | 25.12. | Gap-Monitor und Stille-Wächter entfernt, beide liegen jetzt in BT Audio Extras. |
+| cc.43 | 25.12. | Wiederholen, Neustart nach Fehlern, Neuöffnen hängender Streams und Fortsetzen des Senders entfernt, das macht jetzt der Stream-Helfer von BT Audio Extras (ab 0.4.0). Beim Neuverbinden wegen niedriger Bitrate oder 48 kHz wird der MPD der Box beendet statt gestoppt, damit der Sender danach weiterspielt. |
 
 ### Basis und übernommene Arbeit aus anderen Forks
 
