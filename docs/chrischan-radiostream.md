@@ -48,6 +48,13 @@ das Einspielen.
 
 ## 2. Add-on
 
+> **Ausgliederung (seit 25.12.2026):** Funktionen, die nicht im Add-on selbst
+> stecken müssen, ziehen einzeln in die eigene App
+> [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras) um. So
+> bleibt der Branch nah an scytos Original und leichter zu pflegen: Bei jeder
+> neuen Version ist weniger zusammenzuführen, und die Unterschiede bleiben
+> überschaubar. Umgezogen sind bisher Gap-Monitor und Stille-Wächter (cc.42).
+
 - Installiert als lokal gebautes Add-on `1b3a7c56_bluetooth_audio_manager`
   aus diesem Branch, Version `2.1.0-cc.23`. Das ursprüngliche scyto-Add-on
   (`d4261985`) wurde am 06.11.2026 deinstalliert; sein Repository ist noch

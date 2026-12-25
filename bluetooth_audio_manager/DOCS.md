@@ -1,6 +1,12 @@
 > **Patched build (chrisch4n, branch `chrischan`).** Based on scyto's
-> `dev` branch (v2.1.0 plus the UI escaping fix). Fixes for the issues
-> reported upstream:
+> `dev` branch (v2.1.0 plus the UI escaping fix).
+>
+> To keep this build easy to maintain, functions that do not have to be part of
+> the manager move to an app of their own,
+> [BT Audio Extras](https://github.com/chrisch4n/ha-bt-audio-extras). Moved so
+> far: gap monitor and silence watch (cc.42). Install it as well to keep them.
+>
+> Fixes for the issues reported upstream:
 >
 > - **#315 Adapter re-index** — when the Bluetooth adapter this app uses
 >   (matched by MAC) disappears and comes back, e.g. as `hci2` instead of
