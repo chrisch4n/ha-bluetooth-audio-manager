@@ -1,4 +1,4 @@
-# Home-Assistant-Konfiguration „Radiostream" (Export, Stand 21.11.2026)
+# Home-Assistant-Konfiguration „Radiostream" (Export, Stand 21.11.2026, Dashboard 25.12.2026)
 
 Anonymisierter Export der Home-Assistant-Teile, mit denen drei Internetradio-Streams
 über dieses Add-on dauerhaft an drei Bluetooth-UKW-Sender (ES-BT17) gehen. Was das
@@ -16,7 +16,7 @@ Zweck; die frühere Änderungsgeschichte steht in [`historie.md`](historie.md).
 | [`automations.yaml`](automations.yaml) | `automations.yaml` (UI-Automationen) | Die 7 Radiostream-Automationen |
 | [`scripts.yaml`](scripts.yaml) | `scripts.yaml` (UI-Skripte) | Die 11 Radiostream-Skripte + `benachrichtigung_alle_geraete` |
 | [`historie.md`](historie.md) | – | Die langen `description`-Texte (Änderungsgeschichte) der Automationen und Skripte, Stand 21.11.2026; in HA stehen seitdem nur noch kurze Zwecktexte |
-| [`dashboard-radio-streams.yaml`](dashboard-radio-streams.yaml) | Dashboard `radio-streams` (Rohkonfiguration) | Ansichten Receiver (Bedienung, Seite MEMORY für die Presets) und Reparatur (oben: „Wiedergabe" je Box, OK/Problem) |
+| [`dashboard-radio-streams.yaml`](dashboard-radio-streams.yaml) | Dashboard `radio-streams` (Rohkonfiguration) | Ansichten Receiver (Bedienung, Seite MEMORY für die Presets), Sender (Senderwahl und Wiedergabe je Box), Reparatur (Status, Reparatur in Stufen, Sticks, Steckdosen) und die Unteransicht Wartung (Einstellungen, Neu koppeln, Zuordnung); Stand 25.12.2026 |
 | [`packages/radiostream/`](packages/radiostream/) | Ordner in `configuration_yaml/packages/` (seit 02.12.2026 fünf Dateien, vorher eine `radiostream.yaml`; `configuration.yaml` lädt alles darunter mit `homeassistant: packages: !include_dir_named configuration_yaml/packages/`, Unterordner eingeschlossen, Paketname = Dateiname) | `radiostream_player.yaml`: Universal-Media-Player `media_player.radiostream_<p>_sender`; `radiostream_senderliste.yaml`: `sensor.radiostream_senderliste` (Sendername → Stream-URL); `radiostream_auswahl.yaml`: Template-Selects für Senderwahl und Presets (teilen sich einen YAML-Anker, bleiben deshalb in einer Datei); `radiostream_rest_commands.yaml`: `rest_command.bt_audio_*` für die REST-API des Add-ons; `radiostream_ueberwachung.yaml`: `sensor.radiostream_bt_signal` (command_line) und der Bitrate-Wächter `binary_sensor.radiostream_<p>_bitrate_unten` mit Attribut `stumm`. Die Recorder-Ausschlüsse bleiben in der zentralen `recorder.yaml`. |
 
 `<p>` steht für die Box: `87_5`, `105_9` oder `97_0`.
@@ -47,7 +47,7 @@ anpassen (siehe [`../api.md`](../api.md)).
 - Companion-App auf den Geräten, die Meldungen bekommen sollen.
 - `binary_sensor.internet` (Ping-Integration auf eine Adresse im Internet): ohne
   Internet eskaliert der Bug-Watch eine stumme, aber erreichbare Box nicht.
-- Für das Dashboard: card-mod bzw. UIX; die Ansicht *Receiver* nutzt die eigene Karte
+- Für das Dashboard: das Theme „Glas“ und die Icon-Sets `m3o`/`m3of` (beides nicht in diesem Export, ohne sie fehlen nur Aussehen und Symbole); die Ansicht *Receiver* nutzt die eigene Karte
   `custom:radiostream-receiver-card`, die nicht in diesem Export liegt. Sie liest seit 19.11.2026 die
   Template-Selects `select.radiosender_<p>` / `select.radiostream_preset_<n>` und schaltet über `select.*`;
   ihre Seite MEMORY zeigt seitdem auch ON AIR je Speicherplatz und die drei Boxen mit Senderwahl.

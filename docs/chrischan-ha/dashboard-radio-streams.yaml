@@ -1,8 +1,9 @@
-# Dashboard "radio-streams" (Receiver, Reparatur),
-# Export der Rohkonfiguration aus Home Assistant, Stand 21.11.2026.
+# Dashboard "radio-streams" (Receiver, Sender, Reparatur, Wartung),
+# Export der Rohkonfiguration aus Home Assistant, Stand 25.12.2026.
 # Einfuegen ueber Dashboard > Bearbeiten > Rohkonfigurations-Editor.
-# Enthaelt keine MACs, IPs, Benutzer- oder Geraete-IDs. Braucht card-mod/UIX;
-# die Ansicht "Receiver" nutzt die eigene Karte custom:radiostream-receiver-card.
+# Enthaelt keine MACs, IPs, Benutzer- oder Geraete-IDs: die Zuordnung in "Wartung" liest sie
+# erst bei der Anzeige aus den Helfern. Nutzt das Theme "Glas" und die Icon-Sets m3o/m3of;
+# die Ansicht "Receiver" braucht die eigene Karte custom:radiostream-receiver-card.
 # Beschreibung des Systems: ../chrischan-radiostream.md
 views:
 - type: panel
@@ -12,6 +13,77 @@ views:
   cards:
   - type: custom:radiostream-receiver-card
     title: Radiostream
+    model: CS4000
+  show_icon_and_title: true
+  theme: Glas
+- title: Sender
+  path: sender
+  icon: m3of:queue-music
+  type: sections
+  max_columns: 2
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Senderwahl
+      icon: m3of:queue-music
+      heading_style: title
+    - type: tile
+      entity: select.radiosender_87_5
+      name: '87.5'
+      grid_options:
+        columns: 12
+      features:
+      - type: select-options
+        style: dropdown
+      color: cyan
+    - type: tile
+      entity: select.radiosender_97_0
+      name: '97.0'
+      grid_options:
+        columns: 12
+      features:
+      - type: select-options
+        style: dropdown
+      color: cyan
+    - type: tile
+      entity: select.radiosender_105_9
+      name: '105.9'
+      grid_options:
+        columns: 12
+      features:
+      - type: select-options
+        style: dropdown
+      color: cyan
+  - type: grid
+    cards:
+    - type: heading
+      heading: Wiedergabe
+      icon: m3o:radio
+      heading_style: title
+    - type: tile
+      entity: media_player.radiostream_87_5_sender
+      name: '87.5'
+      grid_options:
+        columns: 4
+        rows: auto
+      vertical: true
+    - type: tile
+      entity: media_player.radiostream_97_0_sender
+      name: '97.0'
+      grid_options:
+        columns: 4
+        rows: auto
+      vertical: true
+    - type: tile
+      entity: media_player.radiostream_105_9_sender
+      name: '105.9'
+      grid_options:
+        columns: 4
+        rows: auto
+      vertical: true
+  show_icon_and_title: true
+  theme: Glas
 - title: Reparatur
   path: reparatur
   icon: m3o:build
@@ -30,71 +102,132 @@ views:
         show_state: true
         show_icon: true
         color: green
-    - type: tile
-      entity: binary_sensor.radiostream_87_5_spielt_nicht
-      name: '87.5'
-      icon: m3o:speaker
-      vertical: true
-      state_content:
-      - state
-      - last_changed
-      grid_options:
-        columns: 4
-    - type: tile
-      entity: binary_sensor.radiostream_97_0_spielt_nicht
-      name: '97.0'
-      icon: m3o:speaker
-      vertical: true
-      state_content:
-      - state
-      - last_changed
-      grid_options:
-        columns: 4
-    - type: tile
-      entity: binary_sensor.radiostream_105_9_spielt_nicht
-      name: '105.9'
-      icon: m3o:speaker
-      vertical: true
-      state_content:
-      - state
-      - last_changed
-      grid_options:
-        columns: 4
-    - type: tile
-      entity: binary_sensor.radiostream_87_5_bitrate_unten
-      name: Bitrate 87.5
-      icon: mdi:waveform
-      vertical: true
-      state_content:
-      - state
-      - sbc_frames_per_packet
-      grid_options:
-        columns: 4
-    - type: tile
-      entity: binary_sensor.radiostream_97_0_bitrate_unten
-      name: Bitrate 97.0
-      icon: mdi:waveform
-      vertical: true
-      state_content:
-      - state
-      - sbc_frames_per_packet
-      grid_options:
-        columns: 4
-    - type: tile
-      entity: binary_sensor.radiostream_105_9_bitrate_unten
-      name: Bitrate 105.9
-      icon: mdi:waveform
-      vertical: true
-      state_content:
-      - state
-      - sbc_frames_per_packet
-      grid_options:
-        columns: 4
-    - type: history-graph
-      title: BT-Signal in dB (0 = gut, negativer = schwächer)
-      hours_to_show: 72
+      - type: entity
+        entity: sensor.radiostream_boxen_ohne_verbindung
+        name: Boxen getrennt
+        show_name: true
+        show_state: true
+        show_icon: true
+    - type: markdown
+      text_only: true
+      content: '{% set ns = namespace(z=[]) %}{% for p, l in [(''87_5'',''87.5''),(''97_0'',''97.0''),(''105_9'',''105.9'')]
+        %}{% set e = ''binary_sensor.radiostream_'' ~ p ~ ''_spielt_nicht'' %}{% if is_state(e, ''on'')
+        %}{% set ns.z = ns.z + [''<b>'' ~ l ~ ''</b> spielt nicht'' ~ ('' (nur Stille)'' if state_attr(''binary_sensor.radiostream_''
+        ~ p ~ ''_bitrate_unten'', ''stumm'') else '''') ~ '' – seit '' ~ as_local(states[e].last_changed).strftime(''%H:%M'')]
+        %}{% endif %}{% endfor %}{% set s = states(''sensor.radiostream_sticks_ohne_verbindung'') %}{%
+        if s not in [''keine'', ''unknown'', ''unavailable''] %}{% set ns.z = ns.z + [''Stick ohne Verbindung:
+        <b>'' ~ s ~ ''</b>''] %}{% endif %}{% set b = states(''sensor.radiostream_boxen_ohne_verbindung'')
+        | int(0) %}{% if b > 0 %}{% set ns.z = ns.z + [b ~ ('' Box'' if b == 1 else '' Boxen'') ~ '' ohne
+        Bluetooth-Verbindung''] %}{% endif %}<ha-alert alert-type="error" title="Radiostream gestört">{{
+        ns.z | join(''<br>'') }}<br><small>Der Watchdog greift nach 3–15 Min selbst ein. Hilft das nicht:
+        unten bei Stufe 1 anfangen.</small></ha-alert>'
+      visibility:
+      - condition: or
+        conditions:
+        - condition: state
+          entity: binary_sensor.radiostream_87_5_spielt_nicht
+          state: 'on'
+        - condition: state
+          entity: binary_sensor.radiostream_97_0_spielt_nicht
+          state: 'on'
+        - condition: state
+          entity: binary_sensor.radiostream_105_9_spielt_nicht
+          state: 'on'
+        - condition: state
+          entity: sensor.radiostream_sticks_ohne_verbindung
+          state_not:
+          - keine
+          - unknown
+          - unavailable
+        - condition: numeric_state
+          entity: sensor.radiostream_boxen_ohne_verbindung
+          above: 0
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: binary_sensor.radiostream_87_5_spielt_nicht
+        name: '87.5'
+        icon: m3o:speaker
+        state_content: last_changed
+        vertical: true
+      - type: tile
+        entity: binary_sensor.radiostream_97_0_spielt_nicht
+        name: '97.0'
+        icon: m3o:speaker
+        state_content: last_changed
+        vertical: true
+      - type: tile
+        entity: binary_sensor.radiostream_105_9_spielt_nicht
+        name: '105.9'
+        icon: m3o:speaker
+        state_content: last_changed
+        vertical: true
+      - type: tile
+        entity: binary_sensor.radiostream_87_5_bitrate_unten
+        name: Bitrate 87.5
+        icon: m3of:graphic-eq
+        state_content: state
+        vertical: true
+      - type: tile
+        entity: binary_sensor.radiostream_97_0_bitrate_unten
+        name: Bitrate 97.0
+        icon: m3of:graphic-eq
+        state_content: state
+        vertical: true
+      - type: tile
+        entity: binary_sensor.radiostream_105_9_bitrate_unten
+        name: Bitrate 105.9
+        icon: m3of:graphic-eq
+        state_content: state
+        vertical: true
       grid_options:
         columns: full
+    - type: markdown
+      content: |-
+        **Stick** | **Boxen** | **Verbindung**
+        :--|:--|:--
+        {% set st = states('input_text.radiostream_stick_map') | from_json(default={}) %}{% set ohne = states('sensor.radiostream_sticks_ohne_verbindung') %}{% for s in ['Logilink alt', 'Logilink neu'] %}{% set boxen = st | dictsort | selectattr(1, 'eq', s) | map(attribute=0) | map('replace', '_', '.') | list %}{{ s }} | {{ boxen | join(' · ') if boxen else '–' }} | {{ '⚠️ ohne Verbindung' if s in ohne else '✅ verbunden' }}
+        {% endfor %}
+      entity_id:
+      - input_text.radiostream_stick_map
+      - sensor.radiostream_sticks_ohne_verbindung
+    - type: heading
+      heading: Letzte automatische Eingriffe
+      icon: m3of:history
+      heading_style: subtitle
+    - type: grid
+      columns: 3
+      square: false
+      grid_options:
+        columns: full
+      cards:
+      - type: tile
+        entity: automation.radiostream_player_unavailable_bt_audio_manager_bug_watch
+        name: Watchdog-Eingriff
+        icon: m3o:shield
+        state_content: last_triggered
+        vertical: true
+      - type: tile
+        entity: automation.radiostream_stick_reset_bei_mehrfachausfall
+        name: Stick-Reset
+        icon: m3o:developer-board
+        state_content: last_triggered
+        vertical: true
+      - type: tile
+        entity: input_datetime.radiostream_letzte_automatische_voll_reparatur
+        name: Auto-Reparatur
+        icon: m3o:schedule
+        vertical: true
+        color: blue-grey
+    - type: statistics-graph
+      title: BT-Signal in dB, Stundenmittel (0 = gut, negativer = schwächer)
+      chart_type: line
+      period: hour
+      days_to_show: 3
+      stat_types:
+      - mean
       entities:
       - entity: sensor.radiostream_87_5_signal
         name: '87.5'
@@ -102,74 +235,8 @@ views:
         name: '97.0'
       - entity: sensor.radiostream_105_9_signal
         name: '105.9'
-    - type: tile
-      entity: sensor.radiostream_boxen_ohne_verbindung
-      name: Boxen ohne Verbindung
-      icon: m3o:sync-problem
       grid_options:
-        columns: 6
-    - type: tile
-      entity: sensor.radiostream_sticks_ohne_verbindung
-      name: Sticks ohne Verbindung
-      icon: m3o:network-check
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: script.radiostream_aussetzer_diagnose
-      name: Aussetzer messen (10 Min, Ergebnis per Push)
-      icon: m3o:monitor-heart
-      hide_state: true
-      grid_options:
-        columns: 12
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_aussetzer_diagnose
-        data:
-          variables:
-            minuten: 10
-        confirmation:
-          text: 'Aussetzer-Diagnose: misst 10 Minuten lang jede Box (Stockungen am Bluetooth-Ausgang
-            und Stille im Stream) und schickt das Ergebnis als Push. Die Sender laufen dabei
-            normal weiter. Starten?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_aussetzer_diagnose
-        data:
-          variables:
-            minuten: 10
-        confirmation:
-          text: 'Aussetzer-Diagnose: misst 10 Minuten lang jede Box (Stockungen am Bluetooth-Ausgang
-            und Stille im Stream) und schickt das Ergebnis als Push. Die Sender laufen dabei
-            normal weiter. Starten?'
-    - type: markdown
-      content: '**Frequenz** | **MAC** | **Port** | **Stick** | **Signal**
-
-        :--|:--:|:--:|:--|:--
-
-        {% set a = states(''input_text.radiostream_address_map'') | from_json %}{% set pm
-        = states(''input_text.radiostream_port_map'') | from_json %}{% set st = states(''input_text.radiostream_stick_map'')
-        | from_json(default={}) %}{% for p, l in [(''87_5'',''87.5''),(''97_0'',''97.0''),(''105_9'',''105.9'')]
-        %}{% set sig = state_attr(''sensor.radiostream_bt_signal'', p) %}{{ l }} | {{ a[p]
-        }} | {{ pm[p] }} | {{ st.get(p, ''–'') }} | {% if sig is mapping %}{% if sig.rssi
-        is number %}{% set w = ''gut'' if sig.rssi >= -5 else (''mäßig'' if sig.rssi >= -15
-        else (''schwach'' if sig.rssi >= -25 else ''kritisch'')) %}{{ sig.rssi }} dB · {{
-        w }}{% else %}?{% endif %}{% if sig.tx_max %} · TX {{ sig.tx }}/{{ sig.tx_max }} dBm{%
-        endif %}{% elif sig is string %}{{ sig }}{% else %}–{% endif %}
-
-        {% endfor %}
-
-        _MAC, Port und Stick live aus den zentralen Maps. Signal: Abstand zum Idealbereich
-        des Sticks in dB, alle 2 Minuten ohne Scan gemessen; gut bis −5, mäßig bis −15, schwach
-        bis −25, darunter kritisch; „Lesefehler“ = verbunden, aber nicht messbar._'
-      entity_id:
-      - input_text.radiostream_address_map
-      - input_text.radiostream_port_map
-      - input_text.radiostream_stick_map
-      - sensor.radiostream_bt_signal
+        columns: full
   - type: grid
     cards:
     - type: heading
@@ -178,202 +245,236 @@ views:
       heading_style: title
     - type: markdown
       text_only: true
-      content: 'Von oben nach unten vorgehen – jede Stufe greift stärker ein. Ein farbiges
-        Symbol heißt: läuft gerade.'
+      content: 'Von oben nach unten vorgehen – jede Stufe greift stärker ein. Ein farbiges Symbol heißt:
+        läuft gerade.'
+      visibility:
+      - condition: screen
+        media_query: '(min-width: 768px)'
     - type: heading
       heading: Stufe 1 · Diagnose
       icon: m3o:stethoscope
       heading_style: subtitle
-    - type: tile
-      entity: script.radiostream_reparieren_ultralight
-      name: '87.5'
-      icon: m3o:stethoscope
-      vertical: true
-      hide_state: true
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: script.radiostream_reparieren_ultralight
+        name: '87.5'
+        icon: m3o:stethoscope
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_reparieren_ultralight
+          data:
+            variables:
+              player: '87_5'
+          confirmation:
+            text: 'Stufe 1 · Diagnose für 87.5: prüft Bluetooth und Audio. Gesunde Verbindungen bleiben
+              unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect. Die Prüfung
+              selbst lässt den Ton kurz stocken. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_reparieren_ultralight
+          data:
+            variables:
+              player: '87_5'
+          confirmation:
+            text: 'Stufe 1 · Diagnose für 87.5: prüft Bluetooth und Audio. Gesunde Verbindungen bleiben
+              unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect. Die Prüfung
+              selbst lässt den Ton kurz stocken. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_reparieren_ultralight
+        name: '97.0'
+        icon: m3o:stethoscope
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_reparieren_ultralight
+          data:
+            variables:
+              player: '97_0'
+          confirmation:
+            text: 'Stufe 1 · Diagnose für 97.0: prüft Bluetooth und Audio. Gesunde Verbindungen bleiben
+              unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect. Die Prüfung
+              selbst lässt den Ton kurz stocken. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_reparieren_ultralight
+          data:
+            variables:
+              player: '97_0'
+          confirmation:
+            text: 'Stufe 1 · Diagnose für 97.0: prüft Bluetooth und Audio. Gesunde Verbindungen bleiben
+              unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect. Die Prüfung
+              selbst lässt den Ton kurz stocken. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_reparieren_ultralight
+        name: '105.9'
+        icon: m3o:stethoscope
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_reparieren_ultralight
+          data:
+            variables:
+              player: '105_9'
+          confirmation:
+            text: 'Stufe 1 · Diagnose für 105.9: prüft Bluetooth und Audio. Gesunde Verbindungen bleiben
+              unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect. Die Prüfung
+              selbst lässt den Ton kurz stocken. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_reparieren_ultralight
+          data:
+            variables:
+              player: '105_9'
+          confirmation:
+            text: 'Stufe 1 · Diagnose für 105.9: prüft Bluetooth und Audio. Gesunde Verbindungen bleiben
+              unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect. Die Prüfung
+              selbst lässt den Ton kurz stocken. Fortfahren?'
+        vertical: true
       grid_options:
-        columns: 4
+        columns: full
+    - type: tile
+      entity: script.radiostream_aussetzer_diagnose
+      name: Aussetzer messen (10 Min, Ergebnis per Push)
+      icon: m3o:monitor-heart
+      hide_state: true
       tap_action:
         action: perform-action
         perform_action: script.turn_on
         target:
-          entity_id: script.radiostream_reparieren_ultralight
+          entity_id: script.radiostream_aussetzer_diagnose
         data:
           variables:
-            player: '87_5'
+            minuten: 10
         confirmation:
-          text: 'Stufe 1 · Diagnose für 87.5: prüft Bluetooth und Audio. Gesunde Verbindungen
-            bleiben unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect.
-            Die Prüfung selbst lässt den Ton kurz stocken. Fortfahren?'
+          text: 'Aussetzer-Diagnose: misst 10 Minuten lang jede Box (Stockungen am Bluetooth-Ausgang und
+            Stille im Stream) und schickt das Ergebnis als Push. Die Sender laufen dabei normal weiter.
+            Starten?'
       icon_tap_action:
         action: perform-action
         perform_action: script.turn_on
         target:
-          entity_id: script.radiostream_reparieren_ultralight
+          entity_id: script.radiostream_aussetzer_diagnose
         data:
           variables:
-            player: '87_5'
+            minuten: 10
         confirmation:
-          text: 'Stufe 1 · Diagnose für 87.5: prüft Bluetooth und Audio. Gesunde Verbindungen
-            bleiben unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect.
-            Die Prüfung selbst lässt den Ton kurz stocken. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_reparieren_ultralight
-      name: '97.0'
-      icon: m3o:stethoscope
-      vertical: true
-      hide_state: true
+          text: 'Aussetzer-Diagnose: misst 10 Minuten lang jede Box (Stockungen am Bluetooth-Ausgang und
+            Stille im Stream) und schickt das Ergebnis als Push. Die Sender laufen dabei normal weiter.
+            Starten?'
       grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_reparieren_ultralight
-        data:
-          variables:
-            player: '97_0'
-        confirmation:
-          text: 'Stufe 1 · Diagnose für 97.0: prüft Bluetooth und Audio. Gesunde Verbindungen
-            bleiben unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect.
-            Die Prüfung selbst lässt den Ton kurz stocken. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_reparieren_ultralight
-        data:
-          variables:
-            player: '97_0'
-        confirmation:
-          text: 'Stufe 1 · Diagnose für 97.0: prüft Bluetooth und Audio. Gesunde Verbindungen
-            bleiben unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect.
-            Die Prüfung selbst lässt den Ton kurz stocken. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_reparieren_ultralight
-      name: '105.9'
-      icon: m3o:stethoscope
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_reparieren_ultralight
-        data:
-          variables:
-            player: '105_9'
-        confirmation:
-          text: 'Stufe 1 · Diagnose für 105.9: prüft Bluetooth und Audio. Gesunde Verbindungen
-            bleiben unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect.
-            Die Prüfung selbst lässt den Ton kurz stocken. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_reparieren_ultralight
-        data:
-          variables:
-            player: '105_9'
-        confirmation:
-          text: 'Stufe 1 · Diagnose für 105.9: prüft Bluetooth und Audio. Gesunde Verbindungen
-            bleiben unangetastet; bei Bedarf milder Connect, MPD-Neustart oder Force-Reconnect.
-            Die Prüfung selbst lässt den Ton kurz stocken. Fortfahren?'
+        columns: 12
     - type: heading
       heading: Stufe 2 · Steckdosen-Zyklus
       icon: m3o:power-settings-new
       heading_style: subtitle
-    - type: tile
-      entity: script.radiostream_steckdose_zyklieren
-      name: '87.5'
-      icon: m3o:power-settings-new
-      vertical: true
-      hide_state: true
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: script.radiostream_steckdose_zyklieren
+        name: '87.5'
+        icon: m3o:power-settings-new
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_steckdose_zyklieren
+          data:
+            variables:
+              player: '87_5'
+          confirmation:
+            text: 'Stufe 2 · Steckdosen-Zyklus für 87.5: Steckdose 30 s stromlos, dann wieder an. Kein
+              Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_steckdose_zyklieren
+          data:
+            variables:
+              player: '87_5'
+          confirmation:
+            text: 'Stufe 2 · Steckdosen-Zyklus für 87.5: Steckdose 30 s stromlos, dann wieder an. Kein
+              Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_steckdose_zyklieren
+        name: '97.0'
+        icon: m3o:power-settings-new
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_steckdose_zyklieren
+          data:
+            variables:
+              player: '97_0'
+          confirmation:
+            text: 'Stufe 2 · Steckdosen-Zyklus für 97.0: Steckdose 30 s stromlos, dann wieder an. Kein
+              Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_steckdose_zyklieren
+          data:
+            variables:
+              player: '97_0'
+          confirmation:
+            text: 'Stufe 2 · Steckdosen-Zyklus für 97.0: Steckdose 30 s stromlos, dann wieder an. Kein
+              Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_steckdose_zyklieren
+        name: '105.9'
+        icon: m3o:power-settings-new
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_steckdose_zyklieren
+          data:
+            variables:
+              player: '105_9'
+          confirmation:
+            text: 'Stufe 2 · Steckdosen-Zyklus für 105.9: Steckdose 30 s stromlos, dann wieder an. Kein
+              Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_steckdose_zyklieren
+          data:
+            variables:
+              player: '105_9'
+          confirmation:
+            text: 'Stufe 2 · Steckdosen-Zyklus für 105.9: Steckdose 30 s stromlos, dann wieder an. Kein
+              Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        vertical: true
       grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_steckdose_zyklieren
-        data:
-          variables:
-            player: '87_5'
-        confirmation:
-          text: 'Stufe 2 · Steckdosen-Zyklus für 87.5: Steckdose 30 s stromlos, dann wieder
-            an. Kein Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_steckdose_zyklieren
-        data:
-          variables:
-            player: '87_5'
-        confirmation:
-          text: 'Stufe 2 · Steckdosen-Zyklus für 87.5: Steckdose 30 s stromlos, dann wieder
-            an. Kein Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_steckdose_zyklieren
-      name: '97.0'
-      icon: m3o:power-settings-new
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_steckdose_zyklieren
-        data:
-          variables:
-            player: '97_0'
-        confirmation:
-          text: 'Stufe 2 · Steckdosen-Zyklus für 97.0: Steckdose 30 s stromlos, dann wieder
-            an. Kein Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_steckdose_zyklieren
-        data:
-          variables:
-            player: '97_0'
-        confirmation:
-          text: 'Stufe 2 · Steckdosen-Zyklus für 97.0: Steckdose 30 s stromlos, dann wieder
-            an. Kein Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_steckdose_zyklieren
-      name: '105.9'
-      icon: m3o:power-settings-new
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_steckdose_zyklieren
-        data:
-          variables:
-            player: '105_9'
-        confirmation:
-          text: 'Stufe 2 · Steckdosen-Zyklus für 105.9: Steckdose 30 s stromlos, dann wieder
-            an. Kein Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_steckdose_zyklieren
-        data:
-          variables:
-            player: '105_9'
-        confirmation:
-          text: 'Stufe 2 · Steckdosen-Zyklus für 105.9: Steckdose 30 s stromlos, dann wieder
-            an. Kein Add-on-Neustart, die anderen beiden Sender laufen weiter. Fortfahren?'
+        columns: full
     - type: tile
       entity: script.radiostream_steckdose_zyklieren
       name: Alle drei nacheinander (ca. 6 Min)
@@ -386,25 +487,25 @@ views:
         perform_action: script.turn_on
         target:
           entity_id: script.radiostream_steckdose_zyklieren
+        confirmation:
+          text: 'Stufe 2 für alle drei, nacheinander: jede eingeschaltete Box 30 s stromlos, 90 s später
+            die nächste. Es ist immer nur ein Sender still, Dauer etwa 6 Minuten. Kein Add-on-Neustart,
+            ausgeschaltete Boxen bleiben aus. Fortfahren?'
         data:
           variables:
             player: alle
-        confirmation:
-          text: 'Stufe 2 für alle drei, nacheinander: jede eingeschaltete Box 30 s stromlos,
-            90 s später die nächste. Es ist immer nur ein Sender still, Dauer etwa 6 Minuten.
-            Kein Add-on-Neustart, ausgeschaltete Boxen bleiben aus. Fortfahren?'
       icon_tap_action:
         action: perform-action
         perform_action: script.turn_on
         target:
           entity_id: script.radiostream_steckdose_zyklieren
+        confirmation:
+          text: 'Stufe 2 für alle drei, nacheinander: jede eingeschaltete Box 30 s stromlos, 90 s später
+            die nächste. Es ist immer nur ein Sender still, Dauer etwa 6 Minuten. Kein Add-on-Neustart,
+            ausgeschaltete Boxen bleiben aus. Fortfahren?'
         data:
           variables:
             player: alle
-        confirmation:
-          text: 'Stufe 2 für alle drei, nacheinander: jede eingeschaltete Box 30 s stromlos,
-            90 s später die nächste. Es ist immer nur ein Sender still, Dauer etwa 6 Minuten.
-            Kein Add-on-Neustart, ausgeschaltete Boxen bleiben aus. Fortfahren?'
     - type: heading
       heading: Stufe 3 · Voll-Reparatur
       icon: m3o:handyman
@@ -422,302 +523,173 @@ views:
         target:
           entity_id: script.radiostream_reparieren
         confirmation:
-          text: 'Stufe 3 · Voll-Reparatur für alle drei: Steckdosen aus, Add-on-Neustart,
-            Steckdosen gestaffelt wieder an, MPD neu laden. Alle Sender sind etwa 2 Minuten
-            still. Fortfahren?'
+          text: 'Stufe 3 · Voll-Reparatur für alle drei: Steckdosen aus, Add-on-Neustart, Steckdosen gestaffelt
+            wieder an, MPD neu laden. Alle Sender sind etwa 2 Minuten still. Fortfahren?'
       icon_tap_action:
         action: perform-action
         perform_action: script.turn_on
         target:
           entity_id: script.radiostream_reparieren
         confirmation:
-          text: 'Stufe 3 · Voll-Reparatur für alle drei: Steckdosen aus, Add-on-Neustart,
-            Steckdosen gestaffelt wieder an, MPD neu laden. Alle Sender sind etwa 2 Minuten
-            still. Fortfahren?'
+          text: 'Stufe 3 · Voll-Reparatur für alle drei: Steckdosen aus, Add-on-Neustart, Steckdosen gestaffelt
+            wieder an, MPD neu laden. Alle Sender sind etwa 2 Minuten still. Fortfahren?'
   - type: grid
     cards:
     - type: heading
       heading: Bluetooth-Sticks
       icon: m3o:developer-board
       heading_style: title
-    - type: tile
-      entity: script.radiostream_stick_zuruecksetzen
-      name: Logilink alt
-      icon: m3o:developer-board
-      vertical: true
-      hide_state: true
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: script.radiostream_stick_zuruecksetzen
+        name: Logilink alt
+        icon: m3o:developer-board
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_stick_zuruecksetzen
+          data:
+            variables:
+              stufe: auto
+              sticks: Logilink alt
+              ausloeser: Dashboard
+          confirmation:
+            text: 'Stick „Logilink alt“ (Hauptadapter) zurücksetzen, ohne ihn abzuziehen: erst Adapter
+              aus und wieder an, die Boxen an diesem Stick sind dabei 1–2 Minuten still. Haben sie nach
+              gut 2 Minuten noch keine Verbindung, folgt der USB-Reset (wie Abziehen und Einstecken) –
+              dabei startet das Add-on neu und alle Sender sind kurz still. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_stick_zuruecksetzen
+          data:
+            variables:
+              stufe: auto
+              sticks: Logilink alt
+              ausloeser: Dashboard
+          confirmation:
+            text: 'Stick „Logilink alt“ (Hauptadapter) zurücksetzen, ohne ihn abzuziehen: erst Adapter
+              aus und wieder an, die Boxen an diesem Stick sind dabei 1–2 Minuten still. Haben sie nach
+              gut 2 Minuten noch keine Verbindung, folgt der USB-Reset (wie Abziehen und Einstecken) –
+              dabei startet das Add-on neu und alle Sender sind kurz still. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_stick_zuruecksetzen
+        name: Logilink neu
+        icon: m3o:developer-board
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_stick_zuruecksetzen
+          data:
+            variables:
+              stufe: auto
+              sticks: Logilink neu
+              ausloeser: Dashboard
+          confirmation:
+            text: 'Stick „Logilink neu“ zurücksetzen, ohne ihn abzuziehen: erst Adapter aus und wieder
+              an. Haben die Boxen an diesem Stick nach gut 2 Minuten noch keine Verbindung, folgt der
+              USB-Reset (wie Abziehen und Einstecken). Nur die Boxen an diesem Stick sind 1–2 Minuten
+              still, kein Add-on-Neustart. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_stick_zuruecksetzen
+          data:
+            variables:
+              stufe: auto
+              sticks: Logilink neu
+              ausloeser: Dashboard
+          confirmation:
+            text: 'Stick „Logilink neu“ zurücksetzen, ohne ihn abzuziehen: erst Adapter aus und wieder
+              an. Haben die Boxen an diesem Stick nach gut 2 Minuten noch keine Verbindung, folgt der
+              USB-Reset (wie Abziehen und Einstecken). Nur die Boxen an diesem Stick sind 1–2 Minuten
+              still, kein Add-on-Neustart. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_stick_zuruecksetzen
+        name: Beide
+        icon: m3o:developer-board
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_stick_zuruecksetzen
+          data:
+            variables:
+              stufe: auto
+              sticks: alle
+              ausloeser: Dashboard
+          confirmation:
+            text: 'Beide Sticks zurücksetzen, ohne sie abzuziehen: erst Adapter aus und wieder an, alle
+              drei Sender sind 1–2 Minuten still. Hat ein Stick nach gut 2 Minuten noch keine Verbindung,
+              folgt für ihn der USB-Reset (beim Hauptadapter startet dabei das Add-on neu). Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_stick_zuruecksetzen
+          data:
+            variables:
+              stufe: auto
+              sticks: alle
+              ausloeser: Dashboard
+          confirmation:
+            text: 'Beide Sticks zurücksetzen, ohne sie abzuziehen: erst Adapter aus und wieder an, alle
+              drei Sender sind 1–2 Minuten still. Hat ein Stick nach gut 2 Minuten noch keine Verbindung,
+              folgt für ihn der USB-Reset (beim Hauptadapter startet dabei das Add-on neu). Fortfahren?'
+        vertical: true
       grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_stick_zuruecksetzen
-        data:
-          variables:
-            stufe: auto
-            sticks: Logilink alt
-            ausloeser: Dashboard
-        confirmation:
-          text: 'Stick „Logilink alt“ (Hauptadapter) zurücksetzen, ohne ihn abzuziehen: erst
-            Adapter aus und wieder an, die Boxen an diesem Stick sind dabei 1–2 Minuten still.
-            Haben sie nach gut 2 Minuten noch keine Verbindung, folgt der USB-Reset (wie Abziehen
-            und Einstecken) – dabei startet das Add-on neu und alle Sender sind kurz still.
-            Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_stick_zuruecksetzen
-        data:
-          variables:
-            stufe: auto
-            sticks: Logilink alt
-            ausloeser: Dashboard
-        confirmation:
-          text: 'Stick „Logilink alt“ (Hauptadapter) zurücksetzen, ohne ihn abzuziehen: erst
-            Adapter aus und wieder an, die Boxen an diesem Stick sind dabei 1–2 Minuten still.
-            Haben sie nach gut 2 Minuten noch keine Verbindung, folgt der USB-Reset (wie Abziehen
-            und Einstecken) – dabei startet das Add-on neu und alle Sender sind kurz still.
-            Fortfahren?'
-    - type: tile
-      entity: script.radiostream_stick_zuruecksetzen
-      name: Logilink neu
-      icon: m3o:developer-board
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_stick_zuruecksetzen
-        data:
-          variables:
-            stufe: auto
-            sticks: Logilink neu
-            ausloeser: Dashboard
-        confirmation:
-          text: 'Stick „Logilink neu“ zurücksetzen, ohne ihn abzuziehen: erst Adapter aus
-            und wieder an. Haben die Boxen an diesem Stick nach gut 2 Minuten noch keine Verbindung,
-            folgt der USB-Reset (wie Abziehen und Einstecken). Nur die Boxen an diesem Stick
-            sind 1–2 Minuten still, kein Add-on-Neustart. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_stick_zuruecksetzen
-        data:
-          variables:
-            stufe: auto
-            sticks: Logilink neu
-            ausloeser: Dashboard
-        confirmation:
-          text: 'Stick „Logilink neu“ zurücksetzen, ohne ihn abzuziehen: erst Adapter aus
-            und wieder an. Haben die Boxen an diesem Stick nach gut 2 Minuten noch keine Verbindung,
-            folgt der USB-Reset (wie Abziehen und Einstecken). Nur die Boxen an diesem Stick
-            sind 1–2 Minuten still, kein Add-on-Neustart. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_stick_zuruecksetzen
-      name: Beide
-      icon: m3o:developer-board
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_stick_zuruecksetzen
-        data:
-          variables:
-            stufe: auto
-            sticks: alle
-            ausloeser: Dashboard
-        confirmation:
-          text: 'Beide Sticks zurücksetzen, ohne sie abzuziehen: erst Adapter aus und wieder
-            an, alle drei Sender sind 1–2 Minuten still. Hat ein Stick nach gut 2 Minuten
-            noch keine Verbindung, folgt für ihn der USB-Reset (beim Hauptadapter startet
-            dabei das Add-on neu). Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_stick_zuruecksetzen
-        data:
-          variables:
-            stufe: auto
-            sticks: alle
-            ausloeser: Dashboard
-        confirmation:
-          text: 'Beide Sticks zurücksetzen, ohne sie abzuziehen: erst Adapter aus und wieder
-            an, alle drei Sender sind 1–2 Minuten still. Hat ein Stick nach gut 2 Minuten
-            noch keine Verbindung, folgt für ihn der USB-Reset (beim Hauptadapter startet
-            dabei das Add-on neu). Fortfahren?'
-    - type: tile
-      entity: automation.radiostream_stick_reset_bei_mehrfachausfall
-      name: Automatisch, wenn ein Stick 4 Min ohne Verbindung ist
-      icon: m3o:developer-board
-      grid_options:
-        columns: 12
-      features:
-      - type: toggle
-    - type: heading
-      heading: Notfall · Neu koppeln (nur manuell)
-      icon: m3o:emergency
-      heading_style: subtitle
-    - type: tile
-      entity: script.radiostream_notfall_forget_pair
-      name: '87.5'
-      icon: mdi:bluetooth-transfer
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_notfall_forget_pair
-        data:
-          variables:
-            player: '87_5'
-        confirmation:
-          text: 'Notfall · Neu koppeln für 87.5: Die Box wird vergessen, neu gesucht und an
-            ihrem Stick gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden,
-            wenn Stufe 1 bis 3 nicht geholfen haben. Wird die Box nicht gefunden: ihre Steckdose
-            aus- und wieder einschalten (die ES-BT17 hat keine Kopplungstaste) und erneut
-            versuchen. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_notfall_forget_pair
-        data:
-          variables:
-            player: '87_5'
-        confirmation:
-          text: 'Notfall · Neu koppeln für 87.5: Die Box wird vergessen, neu gesucht und an
-            ihrem Stick gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden,
-            wenn Stufe 1 bis 3 nicht geholfen haben. Wird die Box nicht gefunden: ihre Steckdose
-            aus- und wieder einschalten (die ES-BT17 hat keine Kopplungstaste) und erneut
-            versuchen. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_notfall_forget_pair
-      name: '97.0'
-      icon: mdi:bluetooth-transfer
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_notfall_forget_pair
-        data:
-          variables:
-            player: '97_0'
-        confirmation:
-          text: 'Notfall · Neu koppeln für 97.0: Die Box wird vergessen, neu gesucht und an
-            ihrem Stick gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden,
-            wenn Stufe 1 bis 3 nicht geholfen haben. Wird die Box nicht gefunden: ihre Steckdose
-            aus- und wieder einschalten (die ES-BT17 hat keine Kopplungstaste) und erneut
-            versuchen. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_notfall_forget_pair
-        data:
-          variables:
-            player: '97_0'
-        confirmation:
-          text: 'Notfall · Neu koppeln für 97.0: Die Box wird vergessen, neu gesucht und an
-            ihrem Stick gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden,
-            wenn Stufe 1 bis 3 nicht geholfen haben. Wird die Box nicht gefunden: ihre Steckdose
-            aus- und wieder einschalten (die ES-BT17 hat keine Kopplungstaste) und erneut
-            versuchen. Fortfahren?'
-    - type: tile
-      entity: script.radiostream_notfall_forget_pair
-      name: '105.9'
-      icon: mdi:bluetooth-transfer
-      vertical: true
-      hide_state: true
-      grid_options:
-        columns: 4
-      tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_notfall_forget_pair
-        data:
-          variables:
-            player: '105_9'
-        confirmation:
-          text: 'Notfall · Neu koppeln für 105.9: Die Box wird vergessen, neu gesucht und
-            an ihrem Stick gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden,
-            wenn Stufe 1 bis 3 nicht geholfen haben. Wird die Box nicht gefunden: ihre Steckdose
-            aus- und wieder einschalten (die ES-BT17 hat keine Kopplungstaste) und erneut
-            versuchen. Fortfahren?'
-      icon_tap_action:
-        action: perform-action
-        perform_action: script.turn_on
-        target:
-          entity_id: script.radiostream_notfall_forget_pair
-        data:
-          variables:
-            player: '105_9'
-        confirmation:
-          text: 'Notfall · Neu koppeln für 105.9: Die Box wird vergessen, neu gesucht und
-            an ihrem Stick gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden,
-            wenn Stufe 1 bis 3 nicht geholfen haben. Wird die Box nicht gefunden: ihre Steckdose
-            aus- und wieder einschalten (die ES-BT17 hat keine Kopplungstaste) und erneut
-            versuchen. Fortfahren?'
+        columns: full
   - type: grid
     cards:
     - type: heading
       heading: Steckdosen
       icon: m3o:outlet
       heading_style: title
-    - type: tile
-      entity: switch.dose_bt_87_5
-      name: '87.5'
-      icon: m3o:outlet
-      vertical: true
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: switch.dose_bt_87_5
+        name: '87.5'
+        icon: m3o:outlet
+        icon_tap_action:
+          action: toggle
+          confirmation:
+            text: Steckdose 87.5 wirklich schalten? Beim Ausschalten verliert die Box sofort den Strom.
+        vertical: true
+      - type: tile
+        entity: switch.dose_bt_97_0
+        name: '97.0'
+        icon: m3o:outlet
+        icon_tap_action:
+          action: toggle
+          confirmation:
+            text: Steckdose 97.0 wirklich schalten? Beim Ausschalten verliert die Box sofort den Strom.
+        vertical: true
+      - type: tile
+        entity: switch.dose_bt_105_9
+        name: '105.9'
+        icon: m3o:outlet
+        icon_tap_action:
+          action: toggle
+          confirmation:
+            text: Steckdose 105.9 wirklich schalten? Beim Ausschalten verliert die Box sofort den Strom.
+        vertical: true
       grid_options:
-        columns: 4
-      icon_tap_action:
-        action: toggle
-        confirmation:
-          text: Steckdose 87.5 wirklich schalten? Beim Ausschalten verliert die Box sofort
-            den Strom.
-    - type: tile
-      entity: switch.dose_bt_97_0
-      name: '97.0'
-      icon: m3o:outlet
-      vertical: true
-      grid_options:
-        columns: 4
-      icon_tap_action:
-        action: toggle
-        confirmation:
-          text: Steckdose 97.0 wirklich schalten? Beim Ausschalten verliert die Box sofort
-            den Strom.
-    - type: tile
-      entity: switch.dose_bt_105_9
-      name: '105.9'
-      icon: m3o:outlet
-      vertical: true
-      grid_options:
-        columns: 4
-      icon_tap_action:
-        action: toggle
-        confirmation:
-          text: Steckdose 105.9 wirklich schalten? Beim Ausschalten verliert die Box sofort
-            den Strom.
+        columns: full
     - type: tile
       entity: switch.radiostream_steckdosen_alle
       name: Alle drei
@@ -727,29 +699,67 @@ views:
       icon_tap_action:
         action: toggle
         confirmation:
-          text: 'Alle drei Steckdosen schalten? Beim Ausschalten verlieren alle Boxen sofort
-            den Strom; beim Einschalten gehen alle gleichzeitig an (schonender: Stufe 2 ·
-            Alle drei nacheinander).'
+          text: 'Alle drei Steckdosen schalten? Beim Ausschalten verlieren alle Boxen sofort den Strom;
+            beim Einschalten gehen alle gleichzeitig an (schonender: Stufe 2 · Alle drei nacheinander).'
+    - type: shortcut
+      label: 'Wartung: Einstellungen, Notfall-Kopplung, Zuordnung'
+      icon: m3o:settings
+      tap_action:
+        action: navigate
+        navigation_path: /radio-streams/wartung
+      grid_options:
+        columns: 12
+  show_icon_and_title: true
+  theme: Glas
+- title: Wartung
+  path: wartung
+  icon: m3o:settings
+  type: sections
+  max_columns: 2
+  subview: true
+  back_path: /radio-streams/reparatur
+  sections:
+  - type: grid
+    cards:
     - type: heading
       heading: Einstellungen
       icon: m3o:settings
       heading_style: title
-    - type: tile
-      entity: input_boolean.radiostream_power_schaltet_steckdosen
-      name: Power schaltet Steckdosen
-      icon: m3o:power-settings-new
-      tap_action:
-        action: toggle
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: input_boolean.radiostream_power_schaltet_steckdosen
+        name: Power schaltet Steckdosen
+        icon: m3o:power-settings-new
+        tap_action:
+          action: toggle
+        vertical: true
+      - type: tile
+        entity: input_boolean.radiostream_lautstarke_fest_100
+        name: Lautstärke fest
+        icon: m3o:volume-up
+        tap_action:
+          action: toggle
+        vertical: true
+      - type: tile
+        entity: automation.radiostream_player_unavailable_bt_audio_manager_bug_watch
+        name: Watchdog
+        icon: m3o:shield
+        features:
+        - type: toggle
+        vertical: true
       grid_options:
-        columns: 6
+        columns: full
     - type: tile
-      entity: input_boolean.radiostream_lautstarke_fest_100
-      name: Lautstärke fest
-      icon: m3o:volume-up
-      tap_action:
-        action: toggle
+      entity: automation.radiostream_stick_reset_bei_mehrfachausfall
+      name: Automatisch, wenn ein Stick 4 Min ohne Verbindung ist
+      icon: m3o:developer-board
       grid_options:
-        columns: 6
+        columns: 12
+      features:
+      - type: toggle
     - type: tile
       entity: input_number.radiostream_lautstarke_alle_boxen
       name: Lautstärke alle Boxen
@@ -759,17 +769,145 @@ views:
         style: slider
       grid_options:
         columns: 12
-    - type: tile
-      entity: automation.radiostream_player_unavailable_bt_audio_manager_bug_watch
-      name: Watchdog
-      icon: m3o:shield
-      features:
-      - type: toggle
+      color: blue
+  - type: grid
+    cards:
+    - type: heading
+      heading: Notfall · Neu koppeln (nur manuell)
+      icon: m3o:emergency
+      heading_style: title
+    - type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: tile
+        entity: script.radiostream_notfall_forget_pair
+        name: '87.5'
+        icon: m3of:bluetooth-connected
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_notfall_forget_pair
+          data:
+            variables:
+              player: '87_5'
+          confirmation:
+            text: 'Notfall · Neu koppeln für 87.5: Die Box wird vergessen, neu gesucht und an ihrem Stick
+              gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden, wenn Stufe 1 bis 3 nicht
+              geholfen haben. Wird die Box nicht gefunden: ihre Steckdose aus- und wieder einschalten
+              (die ES-BT17 hat keine Kopplungstaste) und erneut versuchen. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_notfall_forget_pair
+          data:
+            variables:
+              player: '87_5'
+          confirmation:
+            text: 'Notfall · Neu koppeln für 87.5: Die Box wird vergessen, neu gesucht und an ihrem Stick
+              gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden, wenn Stufe 1 bis 3 nicht
+              geholfen haben. Wird die Box nicht gefunden: ihre Steckdose aus- und wieder einschalten
+              (die ES-BT17 hat keine Kopplungstaste) und erneut versuchen. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_notfall_forget_pair
+        name: '97.0'
+        icon: m3of:bluetooth-connected
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_notfall_forget_pair
+          data:
+            variables:
+              player: '97_0'
+          confirmation:
+            text: 'Notfall · Neu koppeln für 97.0: Die Box wird vergessen, neu gesucht und an ihrem Stick
+              gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden, wenn Stufe 1 bis 3 nicht
+              geholfen haben. Wird die Box nicht gefunden: ihre Steckdose aus- und wieder einschalten
+              (die ES-BT17 hat keine Kopplungstaste) und erneut versuchen. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_notfall_forget_pair
+          data:
+            variables:
+              player: '97_0'
+          confirmation:
+            text: 'Notfall · Neu koppeln für 97.0: Die Box wird vergessen, neu gesucht und an ihrem Stick
+              gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden, wenn Stufe 1 bis 3 nicht
+              geholfen haben. Wird die Box nicht gefunden: ihre Steckdose aus- und wieder einschalten
+              (die ES-BT17 hat keine Kopplungstaste) und erneut versuchen. Fortfahren?'
+        vertical: true
+      - type: tile
+        entity: script.radiostream_notfall_forget_pair
+        name: '105.9'
+        icon: m3of:bluetooth-connected
+        hide_state: true
+        tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_notfall_forget_pair
+          data:
+            variables:
+              player: '105_9'
+          confirmation:
+            text: 'Notfall · Neu koppeln für 105.9: Die Box wird vergessen, neu gesucht und an ihrem Stick
+              gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden, wenn Stufe 1 bis 3 nicht
+              geholfen haben. Wird die Box nicht gefunden: ihre Steckdose aus- und wieder einschalten
+              (die ES-BT17 hat keine Kopplungstaste) und erneut versuchen. Fortfahren?'
+        icon_tap_action:
+          action: perform-action
+          perform_action: script.turn_on
+          target:
+            entity_id: script.radiostream_notfall_forget_pair
+          data:
+            variables:
+              player: '105_9'
+          confirmation:
+            text: 'Notfall · Neu koppeln für 105.9: Die Box wird vergessen, neu gesucht und an ihrem Stick
+              gekoppelt und bekommt danach wieder ihren MPD-Port. Nur verwenden, wenn Stufe 1 bis 3 nicht
+              geholfen haben. Wird die Box nicht gefunden: ihre Steckdose aus- und wieder einschalten
+              (die ES-BT17 hat keine Kopplungstaste) und erneut versuchen. Fortfahren?'
+        vertical: true
       grid_options:
-        columns: 6
-    - type: tile
-      entity: input_datetime.radiostream_letzte_automatische_voll_reparatur
-      name: Letzte Auto-Reparatur
-      icon: m3o:schedule
-      grid_options:
-        columns: 12
+        columns: full
+  - type: grid
+    cards:
+    - type: heading
+      heading: Zuordnung
+      icon: m3o:developer-board
+      heading_style: title
+    - type: markdown
+      content: |-
+        **Frequenz** | **MAC** | **Port** | **Stick** | **Signal**
+        :--|:--:|:--:|:--|:--
+        {% set a = states('input_text.radiostream_address_map') | from_json %}{% set pm = states('input_text.radiostream_port_map') | from_json %}{% set st = states('input_text.radiostream_stick_map') | from_json(default={}) %}{% for p, l in [('87_5','87.5'),('97_0','97.0'),('105_9','105.9')] %}{% set sig = state_attr('sensor.radiostream_bt_signal', p) %}{{ l }} | {{ a[p] }} | {{ pm[p] }} | {{ st.get(p, '–') }} | {% if sig is mapping %}{% if sig.rssi is number %}{% set w = 'gut' if sig.rssi >= -5 else ('mäßig' if sig.rssi >= -15 else ('schwach' if sig.rssi >= -25 else 'kritisch')) %}{{ sig.rssi }} dB · {{ w }}{% else %}?{% endif %}{% if sig.tx_max %} · TX {{ sig.tx }}/{{ sig.tx_max }} dBm{% endif %}{% elif sig is string %}{{ sig }}{% else %}–{% endif %}
+        {% endfor %}
+        _MAC, Port und Stick live aus den zentralen Maps. Signal: Abstand zum Idealbereich des Sticks in dB, alle 2 Minuten ohne Scan gemessen; gut bis −5, mäßig bis −15, schwach bis −25, darunter kritisch; „Lesefehler“ = verbunden, aber nicht messbar._
+      entity_id:
+      - input_text.radiostream_address_map
+      - input_text.radiostream_port_map
+      - input_text.radiostream_stick_map
+      - sensor.radiostream_bt_signal
+  - type: grid
+    cards:
+    - type: heading
+      heading: Steckdosen zuletzt gesehen
+      icon: m3o:outlet
+      heading_style: title
+    - type: entities
+      entities:
+      - entity: sensor.dose_bt_87_5_last_seen
+        name: '87.5'
+      - entity: sensor.dose_bt_97_0_last_seen
+        name: '97.0'
+      - entity: sensor.dose_bt_105_9_last_seen
+        name: '105.9'
+  theme: Glas
